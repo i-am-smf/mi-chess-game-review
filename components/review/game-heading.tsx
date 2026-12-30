@@ -1,7 +1,8 @@
 'use client'
 
 import { useState } from 'react'
-import { AirplaneIcon } from '@/components/ui/airplane'
+import { Check, Copy, ExternalLink } from 'lucide-react'
+
 import type { GameModel } from '@/lib/game-model'
 import { cn } from '@/lib/utils'
 
@@ -67,10 +68,11 @@ export function GameHeading({ model }: { model: GameModel }) {
             onClick={copyPgn}
             className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-border bg-surface px-3 text-sm font-medium text-foreground/90 transition-colors hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-brass/60 focus-visible:outline-none"
           >
-            <AirplaneIcon
-              className={copied ? 'size-3.5 text-best' : 'size-3.5'}
-              aria-hidden="true"
-            />
+            {copied ? (
+              <Check className="size-3.5 text-best" aria-hidden="true" />
+            ) : (
+              <Copy className="size-3.5" aria-hidden="true" />
+            )}
             {copied ? 'PGN copied' : 'Copy PGN'}
           </button>
           <a
@@ -80,7 +82,7 @@ export function GameHeading({ model }: { model: GameModel }) {
             className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-border bg-surface px-3 text-sm font-medium text-foreground/90 transition-colors hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-brass/60 focus-visible:outline-none"
           >
             Chess.com
-            <AirplaneIcon className="size-3.5" aria-hidden="true" />
+            <ExternalLink className="size-3.5" aria-hidden="true" />
             <span className="sr-only">(opens in a new tab)</span>
           </a>
         </div>
