@@ -2,7 +2,9 @@ import { describe, expect, it, vi } from 'vitest'
 
 import type { EngineResult, StockfishEngine } from './engine'
 import { buildGameModel, type GameModel } from './game-model'
-import { analyzeGame, formatEval, formatMoveLabel, winPercentForWhite } from './review'
+import { loadOpeningBook } from './openings'
+import { analyzeGame, estimateRating, formatEval, formatMoveLabel, winPercentForWhite } from './review'
+import { findSacrifice } from './tactics'
 
 function gameOf(...moves: string[]): GameModel {
   const model = buildGameModel({
@@ -33,7 +35,7 @@ function scriptedEngine(...results: Partial<EngineResult>[]) {
 /** Grades 1. e4 when the engine preferred 1. d4 and the evaluation fell by `loss` centipawns from equal. */
 async function gradeOpeningMove(loss: number) {
   const { engine } = scriptedEngine({ cp: 0, bestMove: 'd2d4' }, { cp: loss })
-  const analysis = await analyzeGame(gameOf('e4'), engine, { presetKey: 'quick' })
+  const analysis = await analyzeGame(gameOf('e4'), [engine], { presetKey: 'quick' })
   return analysis.moves[0]
 }
 
@@ -59,20 +61,19 @@ describe('move grading', () => {
 
   it('grades the engine choice as best even when the next search scores it lower', async () => {
     const { engine } = scriptedEngine({ cp: 40, bestMove: 'e2e4' }, { cp: 100 })
-    const { moves } = await analyzeGame(gameOf('e4'), engine, { presetKey: 'quick' })
+    const { moves } = await analyzeGame(gameOf('e4'), [engine], { presetKey: 'quick' })
     expect(moves[0]).toMatchObject({ classification: 'best', bestMoveUci: 'e2e4', bestMoveSan: null })
   })
 
   it('names the move the engine preferred', async () => {
     const { engine } = scriptedEngine({ cp: 30, bestMove: 'g1f3' }, { cp: 100 })
-    const { moves } = await analyzeGame(gameOf('e4'), engine, { presetKey: 'quick' })
+    const { moves } = await analyzeGame(gameOf('e4'), [engine], { presetKey: 'quick' })
     expect(moves[0]).toMatchObject({ bestMoveUci: 'g1f3', bestMoveSan: 'Nf3' })
   })
 
   it('does not penalise a move that improves the evaluation', async () => {
     const move = await gradeOpeningMove(-80)
     expect(move).toMatchObject({ winLoss: 0, cpLoss: 0, classification: 'excellent' })
-    expect(move.accuracy).toBeCloseTo(100, 2)
   })
 
   it('charges Black, not White, for a Black blunder', async () => {
@@ -81,7 +82,7 @@ describe('move grading', () => {
       { cp: 0, bestMove: 'e7e5' },
       { cp: 500 },
     )
-    const { white, black, moves } = await analyzeGame(gameOf('e4', 'g5'), engine, { presetKey: 'quick' })
+    const { white, black, moves } = await analyzeGame(gameOf('e4', 'g5'), [engine], { presetKey: 'quick' })
     expect(moves[1]).toMatchObject({ color: 'b', classification: 'blunder', cpLoss: 500 })
     expect(white).toMatchObject({ moves: 1, blunders: 0, accuracy: 100 })
     expect(black).toMatchObject({ moves: 1, blunders: 1 })
@@ -97,7 +98,7 @@ describe('move grading', () => {
       { cp: 0, bestMove: 'e2e4' },
       { mate: 1, bestMove: 'd8h4' },
     )
-    const { moves, positions, black } = await analyzeGame(gameOf('f3', 'e5', 'g4', 'Qh4#'), engine, {
+    const { moves, positions, black } = await analyzeGame(gameOf('f3', 'e5', 'g4', 'Qh4#'), [engine], {
       presetKey: 'quick',
     })
     expect(moves[2].classification).toBe('blunder')
@@ -107,7 +108,82 @@ describe('move grading', () => {
   })
 })
 
+describe('special grades', () => {
+  /** Grades the last move of a line; `before` and `after` are from the side to move's point of view. */
+  async function gradeLast(
+    line: string,
+    before: Partial<EngineResult>,
+    after: Partial<EngineResult>,
+    earlier: Partial<EngineResult> = { cp: 0 },
+  ) {
+    const moves = line.split(' ')
+    const quiet = moves.slice(0, -1).map(() => ({ cp: 0 }))
+    if (quiet.length > 0) quiet[quiet.length - 1] = earlier as { cp: number }
+    const { engine } = scriptedEngine(...quiet, before, after)
+    const analysis = await analyzeGame(gameOf(...moves), [engine], { presetKey: 'quick' })
+    return analysis.moves[moves.length - 1].classification
+  }
+  const lines = (best: string, cp: number, second: string, secondCp: number) => ({
+    cp,
+    bestMove: best,
+    lines: [
+      { cp, mate: null, pv: [best] },
+      { cp: secondCp, mate: null, pv: [second] },
+    ],
+  })
+  const LEGAL = 'e4 e5 Nf3 d6 Bc4 Bg4 Nc3 g6'
+
+  it('calls a sound sacrifice brilliant', async () => {
+    // Legal's trap: 5. Nxe5 leaves the queen to the bishop.
+    expect(await gradeLast(`${LEGAL} Nxe5`, lines('f3e5', 250, 'd2d4', 60), { cp: -250 })).toBe('brilliant')
+  })
+
+  it('does not call a sacrifice brilliant when everything wins', async () => {
+    expect(await gradeLast(`${LEGAL} Nxe5`, lines('f3e5', 900, 'd2d4', 800), { cp: -900 })).toBe('best')
+  })
+
+  it('calls the only good move great, but not an obvious recapture', async () => {
+    expect(await gradeLast('e4 e5 Nf3', lines('g1f3', 20, 'b1c3', -300), { cp: -20 })).toBe('great')
+    expect(await gradeLast('e4 d5 exd5 Qxd5', lines('d8d5', 0, 'g8f6', -300), { cp: 0 })).toBe('best')
+  })
+
+  it('calls it a miss when a gift from the opponent is not taken', async () => {
+    const gift = [{ cp: 500, bestMove: 'b1c3' }, { cp: 0 }, { cp: 0 }] as const
+    expect(await gradeLast('e4 e5 Nf3', gift[0], gift[1], gift[2])).toBe('miss')
+    // Throwing the game away on top of that is still a blunder.
+    expect(await gradeLast('e4 e5 Nf3', gift[0], { cp: 500 }, gift[2])).toBe('blunder')
+  })
+
+  it('spots pieces left to be taken, and ignores even trades', () => {
+    const last = (line: string) => gameOf(...line.split(' ')).moves.at(-1)!
+    expect(findSacrifice(last(`${LEGAL} Nxe5`))).toMatchObject({ piece: 'q' })
+    expect(findSacrifice(last('e4 e5 Nf3 Nc6 Bb5 a6 Bxc6'))).toBeNull()
+  })
+
+  it('marks opening theory and names the opening', async () => {
+    const book = await loadOpeningBook()
+    const { engine } = scriptedEngine(...Array.from({ length: 7 }, () => ({ cp: 0 })))
+    const analysis = await analyzeGame(gameOf('e4', 'e5', 'Nf3', 'Nc6', 'Bb5', 'h5'), [engine], { presetKey: 'quick', book })
+    expect(analysis.moves.map((move) => move.classification)).toEqual(['book', 'book', 'book', 'book', 'book', 'excellent'])
+    expect(analysis.opening).toEqual({ eco: 'C60', name: 'Ruy Lopez' })
+  })
+
+  it('estimates a rating only when there is enough to go on', () => {
+    expect(estimateRating(80, 30, null)).toBe(1500)
+    expect(estimateRating(80, 30, 1000)).toBe(1250)
+    expect(estimateRating(100, 30, null)).toBe(3300)
+    expect(estimateRating(99, 4, 1500)).toBeNull()
+  })
+})
+
 describe('analyzeGame', () => {
+  it('splits the game between engines and keeps positions in order', async () => {
+    const engineFor = (cp: number) => ({ evaluate: vi.fn(async () => ({ cp, mate: null, bestMove: null, depth: 1 })) })
+    const engines = [engineFor(0), engineFor(10)]
+    const { positions } = await analyzeGame(gameOf('e4', 'e5', 'Nf3'), engines as unknown as StockfishEngine[], { presetKey: 'quick' })
+    expect(positions.map((position) => position.eval.cp)).toEqual([0, -0, 10, -10])
+  })
+
   it('scores a stalemate as equal without asking the engine', async () => {
     // Sam Loyd's ten-move stalemate; White gives up a winning position.
     const model = gameOf(
@@ -117,7 +193,7 @@ describe('analyzeGame', () => {
     const { engine, evaluate } = scriptedEngine(
       ...model.moves.map((move) => ({ cp: move.color === 'w' ? 800 : -800 })),
     )
-    const { positions, moves } = await analyzeGame(model, engine, { presetKey: 'quick' })
+    const { positions, moves } = await analyzeGame(model, [engine], { presetKey: 'quick' })
     expect(positions[19]).toMatchObject({ terminal: 'draw', eval: { cp: 0, mate: null } })
     expect(moves[18].classification).toBe('blunder')
     expect(evaluate).toHaveBeenCalledTimes(19)
@@ -126,25 +202,25 @@ describe('analyzeGame', () => {
   it('uses the chosen preset and reports progress for every position', async () => {
     const { engine, evaluate } = scriptedEngine({ cp: 0 }, { cp: 0 })
     const onProgress = vi.fn()
-    await analyzeGame(gameOf('e4'), engine, { presetKey: 'deep', onProgress })
-    expect(evaluate).toHaveBeenCalledWith(expect.any(String), { depth: 16, movetime: 800 })
+    await analyzeGame(gameOf('e4'), [engine], { presetKey: 'deep', onProgress })
+    expect(evaluate).toHaveBeenCalledWith(expect.any(String), { depth: 22, movetime: 3500 })
     expect(onProgress.mock.calls).toEqual([
-      [{ done: 1, total: 2, cached: false }],
-      [{ done: 2, total: 2, cached: false }],
+      [{ done: 1, total: 2 }],
+      [{ done: 2, total: 2 }],
     ])
   })
 
   it('stops when asked to abort', async () => {
     const { engine, evaluate } = scriptedEngine()
     await expect(
-      analyzeGame(gameOf('e4'), engine, { presetKey: 'quick', shouldAbort: () => true }),
+      analyzeGame(gameOf('e4'), [engine], { presetKey: 'quick', shouldAbort: () => true }),
     ).rejects.toThrow('Analysis aborted')
     expect(evaluate).not.toHaveBeenCalled()
   })
 
   it('leaves accuracy empty for a player who has not moved', async () => {
     const { engine } = scriptedEngine({ cp: 0 }, { cp: 0 })
-    const { black } = await analyzeGame(gameOf('e4'), engine, { presetKey: 'quick' })
+    const { black } = await analyzeGame(gameOf('e4'), [engine], { presetKey: 'quick' })
     expect(black).toMatchObject({ moves: 0, accuracy: null })
   })
 })
@@ -160,6 +236,7 @@ describe('evaluation display', () => {
 
   it.each([
     [{ cp: 0, mate: null }, '0.0'],
+    [{ cp: -3, mate: null }, '0.0'],
     [{ cp: 130, mate: null }, '+1.3'],
     [{ cp: -250, mate: null }, '−2.5'],
     [{ cp: 1200, mate: null }, '+12'],

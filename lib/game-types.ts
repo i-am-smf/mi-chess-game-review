@@ -1,4 +1,6 @@
-export type GameKind = 'live' | 'daily' | 'computer'
+export type ChessComKind = 'live' | 'daily' | 'computer'
+
+export type GameKind = ChessComKind | 'lichess'
 
 export type ParsedGameLink = {
   kind: GameKind
@@ -14,7 +16,8 @@ export type GameErrorCode =
 
 export type GamePayload = {
   id: string
-  kind: GameKind
+  kind: GameKind | 'pasted'
+  /** Where the game can be opened; empty for pasted moves that don't say. */
   url: string
   headers: Record<string, string>
   moves: string[]

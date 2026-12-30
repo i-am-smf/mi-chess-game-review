@@ -13,7 +13,7 @@ const spaceGrotesk = Space_Grotesk({ subsets: ['latin'], variable: '--font-grote
 
 const siteName = 'Mi-Chess Review'
 const siteDescription =
-  'Paste a Chess.com game link and get a move-by-move Stockfish review: accuracy scores, blunders, best moves and an evaluation graph. The engine runs locally in your browser.'
+  'Paste a Chess.com or Lichess link, or the moves themselves, and get a move-by-move review: accuracy, brilliant moves, blunders and best lines. The engine runs locally in your browser.'
 
 export async function generateMetadata(): Promise<Metadata> {
   const userAgent = (await headers()).get('user-agent')
@@ -23,7 +23,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return {
     metadataBase: new URL(getSiteUrl()),
     title: {
-      default: 'Mi-Chess Review — Stockfish game review for Chess.com links',
+      default: 'Mi-Chess Review — free chess game review',
       template: '%s · Mi-Chess Review',
     },
     description: siteDescription,
@@ -41,13 +41,13 @@ export async function generateMetadata(): Promise<Metadata> {
     openGraph: {
       type: 'website',
       siteName,
-      title: 'Mi-Chess Review — Stockfish game review for Chess.com links',
+      title: 'Mi-Chess Review — free chess game review',
       description: siteDescription,
       images: [ogImage],
     },
     twitter: {
       card: twitterCard,
-      title: 'Mi-Chess Review — Stockfish game review for Chess.com links',
+      title: 'Mi-Chess Review — free chess game review',
       description: siteDescription,
       images: [ogImage.url],
     },

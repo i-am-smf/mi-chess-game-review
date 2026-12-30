@@ -47,7 +47,7 @@ function describeResult(tag: string): string {
   if (tag === '1-0') return 'White wins'
   if (tag === '0-1') return 'Black wins'
   if (tag === '1/2-1/2') return 'Draw'
-  return 'In progress'
+  return 'No result given'
 }
 
 export function buildGameModel(payload: GamePayload): GameModel | null {

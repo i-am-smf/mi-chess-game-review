@@ -1,14 +1,16 @@
 'use client'
 
-import { Chessboard } from 'react-chessboard'
+import { useState } from 'react'
 import { RotateCw } from 'lucide-react'
 
 import { AirplaneIcon } from '@/components/ui/airplane'
+import { readBoardTheme } from '@/lib/board-themes'
 import type { GameModel } from '@/lib/game-model'
 import { ANALYSIS_PRESETS, type AnalysisPresetKey } from '@/lib/review'
 
 import { ClassificationLegend } from './classification-legend'
 import { PresetSwitcher } from './preset-switcher'
+import { ReviewBoard } from './review-board'
 
 export type PendingStatus = 'analyzing' | 'paused' | 'engine-error'
 
@@ -41,17 +43,14 @@ export function AnalysisPending({
   onRetry,
 }: AnalysisPendingProps) {
   const preset = ANALYSIS_PRESETS[presetKey]
+  // This only renders once a game has loaded in the browser, so storage is available.
+  const [boardTheme] = useState(readBoardTheme)
   const finalFen = model.fens[model.moves.length]
   const pct = progress.total > 0 ? Math.round((progress.done / progress.total) * 100) : 0
-  // Each position is capped at the preset's movetime, so this is a true upper bound.
-  const maxSecondsLeft =
-    status === 'analyzing'
-      ? Math.ceil(((progress.total - progress.done) * preset.movetime) / 1000)
-      : null
 
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(360px,430px)] lg:items-start">
-      <section aria-label="Game board" className="mx-auto w-full max-w-[620px] lg:mx-0">
+      <section aria-label="Game board" className="mx-auto w-full max-w-[720px] lg:mx-0">
         <div className="rounded-xl border border-border bg-surface p-4">
           {status === 'analyzing' ? (
             <>
@@ -81,7 +80,7 @@ export function AnalysisPending({
                   {progress.done} of {progress.total} positions
                 </span>
                 <span>
-                  {pct}%{maxSecondsLeft !== null ? ` · under ${maxSecondsLeft}s left` : ''}
+                  {pct}%
                 </span>
               </div>
 
@@ -127,18 +126,8 @@ export function AnalysisPending({
           )}
         </div>
 
-        <div className="mt-4 overflow-hidden rounded-lg border border-border opacity-90 shadow-2xl shadow-black/40">
-          <Chessboard
-            options={{
-              id: 'pending-board',
-              position: finalFen,
-              boardOrientation: 'white',
-              allowDragging: false,
-              showNotation: true,
-              darkSquareStyle: { backgroundColor: 'var(--board-dark)' },
-              lightSquareStyle: { backgroundColor: 'var(--board-light)' },
-            }}
-          />
+        <div className="mt-4">
+          <ReviewBoard id="pending-board" fen={finalFen} orientation="white" theme={boardTheme} />
         </div>
         <p className="mt-2 text-xs text-muted-foreground">
           Final position of the game — the board unlocks as soon as the review is ready.
@@ -155,9 +144,9 @@ export function AnalysisPending({
           <div className="px-4 py-4">
             <ClassificationLegend />
             <p className="mt-4 text-sm leading-relaxed text-muted-foreground">
-              Each position is searched with Stockfish 17.1 on your device. A move is graded by how
-              much winning chance it gave up compared with the engine’s first choice — so the same
-              slip costs less in a lost position than in a level one.
+              A move is graded by how much winning chance it gave up compared with the engine’s first
+              choice, using Chess.com’s published cutoffs. Brilliant moves are sound sacrifices, great
+              moves are the only good one, and a miss lets the opponent off the hook.
             </p>
             <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
               Current pass: {preset.blurb.toLowerCase()}. Deeper passes see further ahead but take

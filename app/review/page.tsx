@@ -6,7 +6,7 @@ import { SiteHeader } from '@/components/site-header'
 export const metadata: Metadata = {
   title: 'Game review',
   description:
-    'A move-by-move Stockfish review of a Chess.com game: accuracy scores, blunder map and best moves.',
+    'A move-by-move Stockfish review of your chess game: accuracy, brilliant moves, blunders and best lines.',
 }
 
 export default async function ReviewPage({

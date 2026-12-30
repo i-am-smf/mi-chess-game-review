@@ -10,10 +10,20 @@ export type EngineScore = {
   mate: number | null
 }
 
+export type EngineLine = EngineScore & {
+  /** The line's moves in UCI notation, starting with the candidate move. */
+  pv: string[]
+}
+
 export type EngineResult = EngineScore & {
   bestMove: string | null
   depth: number
+  /** The top candidate moves, best first. */
+  lines?: EngineLine[]
 }
+
+// The runner-up move shows whether the best one was the only good move.
+const CANDIDATE_MOVES = 2
 
 export class StockfishEngine {
   private worker: Worker
@@ -22,6 +32,7 @@ export class StockfishEngine {
   private chain: Promise<void> = Promise.resolve()
   private pending: { resolve: (result: EngineResult) => void; reject: (error: Error) => void } | null = null
   private currentScore: EngineScore = { cp: null, mate: null }
+  private currentLines: EngineLine[] = []
   private currentDepth = 0
   private readyResolve: (() => void) | null = null
   private readyReject: ((error: Error) => void) | null = null
@@ -62,6 +73,7 @@ export class StockfishEngine {
 
   private handleLine(line: string) {
     if (line === 'uciok') {
+      this.worker.postMessage(`setoption name MultiPV value ${CANDIDATE_MOVES}`)
       this.readyResolve?.()
       this.readyResolve = null
       this.readyReject = null
@@ -70,14 +82,23 @@ export class StockfishEngine {
     if (!this.pending) return
 
     if (line.startsWith('info ') && line.includes(' score ')) {
+      const rank = Number(/\bmultipv (\d+)\b/.exec(line)?.[1] ?? 1)
       const depthMatch = /\bdepth (\d+)\b/.exec(line)
-      if (depthMatch) this.currentDepth = Number(depthMatch[1])
+      if (depthMatch && rank === 1) this.currentDepth = Number(depthMatch[1])
       // Bound scores are partial results and shouldn't overwrite an exact score.
       if (!/\b(lowerbound|upperbound)\b/.test(line)) {
         const cpMatch = /\bscore cp (-?\d+)\b/.exec(line)
         const mateMatch = /\bscore mate (-?\d+)\b/.exec(line)
-        if (cpMatch) this.currentScore = { cp: Number(cpMatch[1]), mate: null }
-        else if (mateMatch) this.currentScore = { cp: null, mate: Number(mateMatch[1]) }
+        const score: EngineScore | null = cpMatch
+          ? { cp: Number(cpMatch[1]), mate: null }
+          : mateMatch
+            ? { cp: null, mate: Number(mateMatch[1]) }
+            : null
+        if (score) {
+          if (rank === 1) this.currentScore = score
+          const pv = / pv (.+)$/.exec(line)?.[1].trim().split(/\s+/) ?? []
+          this.currentLines[rank - 1] = { ...score, pv }
+        }
       }
       return
     }
@@ -88,6 +109,7 @@ export class StockfishEngine {
         ...this.currentScore,
         bestMove: best && best !== '(none)' ? best : null,
         depth: this.currentDepth,
+        lines: this.currentLines.filter(Boolean),
       }
       const pending = this.pending
       this.pending = null
@@ -100,6 +122,7 @@ export class StockfishEngine {
     if (this.disposed) throw new Error('The engine was stopped.')
     return new Promise<EngineResult>((resolve, reject) => {
       this.currentScore = { cp: null, mate: null }
+      this.currentLines = []
       this.currentDepth = 0
       this.pending = { resolve, reject }
       this.worker.postMessage(`position fen ${fen}`)
@@ -130,4 +153,11 @@ export class StockfishEngine {
     this.worker.onerror = null
     this.worker.terminate()
   }
+}
+
+/** Starts a few engines side by side, leaving the device room to stay responsive. */
+export function startEngines(): StockfishEngine[] {
+  const cores = navigator.hardwareConcurrency || 2
+  const count = Math.min(3, Math.max(1, Math.floor(cores / 2)))
+  return Array.from({ length: count }, () => new StockfishEngine())
 }

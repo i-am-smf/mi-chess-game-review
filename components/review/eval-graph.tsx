@@ -3,11 +3,14 @@
 import { useRef } from 'react'
 
 import {
+  KEY_CLASSIFICATIONS,
   winPercentForWhite,
   type EvaluatedPosition,
   type EvalView,
   type MoveReview,
 } from '@/lib/review'
+
+import { CLASSIFICATION_STYLES } from './classification'
 
 const VIEW_W = 600
 const VIEW_H = 156
@@ -40,10 +43,9 @@ export function EvalGraph({ positions, moves, currentPly, onSelectPly }: EvalGra
   const linePath = points
     .map((point, index) => `${index === 0 ? 'M' : 'L'}${point.x.toFixed(1)} ${point.y.toFixed(1)}`)
     .join(' ')
-  const areaPath = `${linePath} L${last.x.toFixed(1)} ${MID_Y} L${first.x.toFixed(1)} ${MID_Y} Z`
-  const markers = moves.filter(
-    (move) => move.classification === 'blunder' || move.classification === 'mistake',
-  )
+  const bottom = VIEW_H - PAD_Y / 2
+  const areaPath = `${linePath} L${last.x.toFixed(1)} ${bottom} L${first.x.toFixed(1)} ${bottom} Z`
+  const markers = moves.filter((move) => KEY_CLASSIFICATIONS.has(move.classification))
   const active = points[Math.min(points.length - 1, Math.max(0, currentPly))]
 
   const handlePointer = (event: React.PointerEvent<SVGSVGElement>) => {
@@ -66,50 +68,26 @@ export function EvalGraph({ positions, moves, currentPly, onSelectPly }: EvalGra
       aria-labelledby="evaluation-heading"
       className="rounded-xl border border-border bg-surface"
     >
-      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 px-4 py-3">
-        <h2
-          id="evaluation-heading"
-          className="font-display text-sm font-semibold tracking-[0.16em] text-muted-foreground uppercase"
-        >
-          Evaluation
-        </h2>
-        <p className="flex items-center gap-3 text-[11px] text-muted-foreground">
-          <span className="flex items-center gap-1.5">
-            <span className="size-2 rounded-full bg-blunder" aria-hidden="true" />
-            Blunder
-          </span>
-          <span className="flex items-center gap-1.5">
-            <span className="size-2 rounded-full bg-mistake" aria-hidden="true" />
-            Mistake
-          </span>
-        </p>
-      </header>
-
-      <div className="px-3 pt-4 pb-3">
+      <h2 id="evaluation-heading" className="sr-only">
+        Evaluation graph
+      </h2>
+      <div className="p-2.5">
         <svg
           ref={svgRef}
           viewBox={`0 0 ${VIEW_W} ${VIEW_H}`}
           aria-hidden="true"
-          className="h-auto min-h-28 w-full cursor-pointer touch-none select-none"
+          className="h-auto w-full rounded-lg bg-[#2b2823] cursor-pointer touch-none select-none"
           onPointerDown={handlePointer}
           onPointerMove={handlePointerMove}
         >
+          <path d={areaPath} fill="#f1ede4" />
           <line
             x1={PAD_X}
             x2={VIEW_W - PAD_X}
             y1={MID_Y}
             y2={MID_Y}
-            stroke="var(--color-border)"
+            stroke="#8b857a"
             strokeDasharray="4 6"
-          />
-          <path d={areaPath} fill="var(--color-brass)" fillOpacity={0.14} />
-          <path
-            d={linePath}
-            fill="none"
-            stroke="var(--color-brass)"
-            strokeWidth={2}
-            strokeLinejoin="round"
-            strokeLinecap="round"
           />
           {markers.map((move) => {
             const point = points[move.ply]
@@ -119,8 +97,10 @@ export function EvalGraph({ positions, moves, currentPly, onSelectPly }: EvalGra
                 key={move.ply}
                 cx={point.x}
                 cy={point.y}
-                r={4}
-                fill={move.classification === 'blunder' ? 'var(--color-blunder)' : 'var(--color-mistake)'}
+                r={4.5}
+                fill={CLASSIFICATION_STYLES[move.classification].color}
+                stroke="#fff"
+                strokeWidth={1}
               />
             )
           })}
@@ -129,16 +109,15 @@ export function EvalGraph({ positions, moves, currentPly, onSelectPly }: EvalGra
             x2={active.x}
             y1={4}
             y2={VIEW_H - 4}
-            stroke="var(--color-foreground)"
-            strokeOpacity={0.25}
+            stroke="var(--color-brass)"
             strokeWidth={1.5}
           />
           <circle
             cx={active.x}
             cy={active.y}
             r={5.5}
-            fill="var(--color-foreground)"
-            stroke="var(--color-background)"
+            fill="var(--color-brass)"
+            stroke="#fff"
             strokeWidth={2.5}
           />
         </svg>
@@ -146,11 +125,6 @@ export function EvalGraph({ positions, moves, currentPly, onSelectPly }: EvalGra
           The graph plots the engine evaluation after every move. Use the move list to step through
           positions.
         </p>
-        <div className="mt-1 flex items-center justify-between px-1 text-[11px] text-muted-foreground">
-          <span>Move 1</span>
-          <span>White better above the line · tap to jump</span>
-          <span>Move {Math.ceil(maxPly / 2)}</span>
-        </div>
       </div>
     </section>
   )

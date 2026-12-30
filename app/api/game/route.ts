@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server'
 
-import { ChessComError, loadGame } from '@/lib/chesscom'
+import { GameLoadError, loadChessComGame } from '@/lib/chesscom'
 import { INVALID_LINK_MESSAGE, parseGameLink } from '@/lib/game-link'
+import { loadLichessGame } from '@/lib/lichess'
 
 export const runtime = 'nodejs'
 
@@ -21,7 +22,7 @@ export async function GET(request: Request) {
   }
 
   try {
-    const game = await loadGame(parsed)
+    const game = await (parsed.kind === 'lichess' ? loadLichessGame(parsed) : loadChessComGame(parsed))
     return NextResponse.json(game, {
       headers: {
         'Cache-Control': game.inProgress
@@ -30,7 +31,7 @@ export async function GET(request: Request) {
       },
     })
   } catch (error) {
-    if (error instanceof ChessComError) {
+    if (error instanceof GameLoadError) {
       return errorResponse(error.code, error.message, error.status)
     }
     console.error('[api/game] unexpected error', error)

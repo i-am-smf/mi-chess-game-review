@@ -6,35 +6,35 @@ import { AirplaneIcon } from '@/components/ui/airplane'
 
 const STEPS = [
   {
-    title: 'Paste a game link',
-    body: 'Any public Chess.com live or daily game — your own from game history, or a friend’s.',
+    title: 'Paste a game',
+    body: 'A Chess.com or Lichess link, a PGN, or just the moves typed out.',
   },
   {
     title: 'Stockfish takes the seat',
-    body: 'Every position is searched on your device by Stockfish 17.1. Blunders, mistakes and best moves are sorted as it goes.',
+    body: 'Every position is searched on your device by Stockfish 17.1. Every move gets a grade, from brilliant to blunder.',
   },
   {
-    title: 'Read the postmortem',
-    body: 'Walk the board with the move list, the evaluation graph and the move the engine would have played instead.',
+    title: 'Walk through it',
+    body: 'The board, the coach’s notes, the graph and the move list all move together, one move at a time.',
   },
 ]
 
 const FEATURES = [
   {
     title: 'Move-by-move verdicts',
-    body: 'Best, excellent, good, inaccuracy, mistake, blunder — every move in the game gets a label.',
+    body: 'Brilliant, great, best, book, miss, blunder and more. Every move in the game gets a label.',
   },
   {
-    title: 'Accuracy scores',
-    body: 'One number per player, built from how much winning chance each move gave away.',
+    title: 'Accuracy and rating',
+    body: 'A score for each player, the rating the game looked like, and a grade for each phase.',
   },
   {
     title: 'Evaluation graph',
     body: 'See where the game turned at a glance. Tap any point on the line to jump to that position.',
   },
   {
-    title: 'Best-move hints',
-    body: 'After a slip, the board shows what Stockfish preferred — as an arrow and in notation.',
+    title: 'Coach and retry',
+    body: 'Each move comes with a short explanation. After a slip, play through the better line or try to find it yourself.',
   },
   {
     title: 'No server queue',
@@ -42,7 +42,7 @@ const FEATURES = [
   },
   {
     title: 'No account, no upload',
-    body: 'We only fetch the public game you paste. Nothing to sign up for, nothing to store.',
+    body: 'Links fetch the public game. Pasted moves never leave your browser.',
   },
 ]
 
@@ -59,14 +59,14 @@ export default function Page() {
                 Stockfish game review
               </p>
               <h1 className="mt-4 font-display text-4xl leading-[1.05] font-semibold tracking-tight text-balance sm:text-5xl lg:text-[3.4rem]">
-                Paste the link.
+                Paste your game.
                 <br />
                 See where the game turned.
               </h1>
               <p className="mt-5 max-w-xl text-lg leading-relaxed text-pretty text-muted-foreground">
-                Mi-Chess Review pulls any public Chess.com game and runs every move through
-                Stockfish 17.1 — accuracy scores, a blunder map, and the move you should
-                have played.
+                Drop in a game link or the moves. Mi-Chess Review runs every one through
+                Stockfish 17.1 and walks you through the brilliant moves, the blunders, and
+                what you should have played.
               </p>
               <div className="mt-8 max-w-xl">
                 <LinkForm autoFocus />
@@ -102,7 +102,7 @@ export default function Page() {
                 id="how-it-works"
                 className="mt-3 font-display text-3xl font-semibold tracking-tight text-balance sm:text-4xl"
               >
-                From link to ledger in three passes.
+                From game to review in three steps.
               </h2>
               <p className="mt-4 max-w-md leading-relaxed text-muted-foreground">
                 No account, no upload, no engine to install. The whole review happens
@@ -168,7 +168,7 @@ export default function Page() {
                 Bring the one that got away.
               </h2>
               <p className="mt-3 leading-relaxed text-muted-foreground">
-                Paste the link and find the exact move where it slipped.
+                Paste it in and find the exact move where it slipped.
               </p>
             </div>
             <div className="mt-7 max-w-xl">

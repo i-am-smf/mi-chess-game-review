@@ -3,7 +3,7 @@
 import { useId, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { AirplaneIcon } from '@/components/ui/airplane'
-import { COMPUTER_GAME_MESSAGE, INVALID_LINK_MESSAGE, parseGameLink } from '@/lib/game-link'
+import { readGameInput } from '@/lib/game-input'
 
 export const SAMPLE_GAME_URL = 'https://www.chess.com/game/live/143794187486'
 
@@ -16,18 +16,14 @@ export function LinkForm({ autoFocus = false }: { autoFocus?: boolean }) {
   const [isPending, startTransition] = useTransition()
 
   const go = (raw: string) => {
-    const link = parseGameLink(raw)
-    if (!link) {
-      setError(INVALID_LINK_MESSAGE)
-      return
-    }
-    if (link.kind === 'computer') {
-      setError(COMPUTER_GAME_MESSAGE)
+    const input = readGameInput(raw)
+    if (!input.ok) {
+      setError(input.message)
       return
     }
     setError(null)
     startTransition(() => {
-      router.push(`/review?url=${encodeURIComponent(raw.trim())}`)
+      router.push(input.href)
     })
   }
 
@@ -41,18 +37,17 @@ export function LinkForm({ autoFocus = false }: { autoFocus?: boolean }) {
       className="w-full"
     >
       <label htmlFor={inputId} className="sr-only">
-        Chess.com game link
+        Game link, PGN or moves
       </label>
-      <div className="flex flex-col gap-2.5 sm:flex-row">
-        <div className="relative min-w-0 flex-1">
+      <div className="flex flex-col gap-2.5">
+        <div className="relative min-w-0">
           <AirplaneIcon
-            className="pointer-events-none absolute top-1/2 left-4 size-[18px] -translate-y-1/2 text-muted-foreground"
+            className="pointer-events-none absolute top-[19px] left-4 size-[18px] text-muted-foreground"
             aria-hidden="true"
           />
-          <input
+          <textarea
             id={inputId}
-            type="text"
-            inputMode="url"
+            rows={3}
             autoComplete="off"
             autoCapitalize="off"
             spellCheck={false}
@@ -62,10 +57,15 @@ export function LinkForm({ autoFocus = false }: { autoFocus?: boolean }) {
               setValue(event.target.value)
               if (error) setError(null)
             }}
-            placeholder="https://www.chess.com/game/live/…"
+            onKeyDown={(event) => {
+              if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return
+              event.preventDefault()
+              go(value)
+            }}
+            placeholder={'Paste a game link\nor the moves: 1. e4 e5 2. Nf3 Nc6 …'}
             aria-invalid={error ? true : undefined}
             aria-describedby={error ? errorId : undefined}
-            className="h-14 w-full rounded-xl border border-border bg-surface pr-4 pl-11 text-base text-foreground transition-colors outline-none placeholder:text-muted-foreground/70 focus:border-brass/70 focus:ring-2 focus:ring-brass/25 aria-invalid:border-blunder/70"
+            className="scroll-slim block min-h-24 w-full resize-y rounded-xl border border-border bg-surface py-4 pr-4 pl-11 text-base text-foreground transition-colors outline-none placeholder:text-muted-foreground/70 focus:border-brass/70 focus:ring-2 focus:ring-brass/25 aria-invalid:border-blunder/70"
           />
         </div>
         <button
@@ -89,7 +89,7 @@ export function LinkForm({ autoFocus = false }: { autoFocus?: boolean }) {
 
       <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-muted-foreground">
         <p>
-          No link handy?{' '}
+          No game handy?{' '}
           <button
             type="button"
             onClick={() => {
@@ -101,7 +101,7 @@ export function LinkForm({ autoFocus = false }: { autoFocus?: boolean }) {
             Try a sample game
           </button>
         </p>
-        <p className="text-muted-foreground/80">Public live and daily games work.</p>
+        <p className="text-muted-foreground/80">Chess.com and Lichess links, PGN or plain moves.</p>
       </div>
     </form>
   )

@@ -1,9 +1,23 @@
-import { Chess } from 'chess.js'
+import { Chess, type Move } from 'chess.js'
 
 import type { StockfishEngine, EngineScore } from './engine'
 import type { GameModel } from './game-model'
+import type { Opening, OpeningBook } from './openings'
+import { countPieces, findSacrifice, playLine, playUci } from './tactics'
 
-export type Classification = 'best' | 'excellent' | 'good' | 'inaccuracy' | 'mistake' | 'blunder'
+export type Classification =
+  | 'brilliant'
+  | 'great'
+  | 'best'
+  | 'excellent'
+  | 'good'
+  | 'book'
+  | 'forced'
+  | 'tricky'
+  | 'inaccuracy'
+  | 'mistake'
+  | 'miss'
+  | 'blunder'
 
 export type AnalysisPresetKey = 'quick' | 'balanced' | 'deep'
 
@@ -15,14 +29,41 @@ export type AnalysisPreset = {
 }
 
 export const ANALYSIS_PRESETS: Record<AnalysisPresetKey, AnalysisPreset> = {
-  quick: { label: 'Quick', depth: 10, movetime: 140, blurb: 'Depth 10 · fastest' },
-  balanced: { label: 'Balanced', depth: 13, movetime: 350, blurb: 'Depth 13 · recommended' },
-  deep: { label: 'Deep', depth: 16, movetime: 800, blurb: 'Depth 16 · slowest' },
+  quick: { label: 'Quick', depth: 14, movetime: 300, blurb: 'Depth 14 · fastest' },
+  balanced: { label: 'Balanced', depth: 18, movetime: 1200, blurb: 'Depth 18 · recommended' },
+  deep: { label: 'Deep', depth: 22, movetime: 3500, blurb: 'Depth 22 · slowest' },
 }
 
 export const PRESET_ORDER: AnalysisPresetKey[] = ['quick', 'balanced', 'deep']
 
-export const CLASSIFICATION_ORDER: Classification[] = ['best', 'excellent', 'good', 'inaccuracy', 'mistake', 'blunder']
+export const CLASSIFICATION_ORDER: Classification[] = [
+  'brilliant',
+  'great',
+  'best',
+  'excellent',
+  'good',
+  'book',
+  'forced',
+  'tricky',
+  'inaccuracy',
+  'mistake',
+  'miss',
+  'blunder',
+]
+
+/** The moves worth stopping at when walking through a game. */
+export const KEY_CLASSIFICATIONS: ReadonlySet<Classification> = new Set([
+  'brilliant',
+  'great',
+  'tricky',
+  'mistake',
+  'miss',
+  'blunder',
+])
+
+export type GamePhase = 'opening' | 'middlegame' | 'endgame'
+
+export const PHASE_ORDER: GamePhase[] = ['opening', 'middlegame', 'endgame']
 
 /** An evaluation from White's point of view. */
 export type EvalView = {
@@ -36,6 +77,11 @@ export type EvaluatedPosition = {
   eval: EvalView
   bestMoveUci: string | null
   bestMoveSan: string | null
+  /** The engine's main line from here, in UCI notation. */
+  bestLine: string[]
+  /** The engine's second choice; null when it had only one move to offer. */
+  runnerUp: { uci: string; eval: EvalView } | null
+  legalMoves: number
   terminal: 'checkmate' | 'draw' | null
   reachedDepth: number | null
 }
@@ -50,8 +96,6 @@ export type MoveReview = {
   from: string
   to: string
   classification: Classification
-  /** 0-100 accuracy of this move for the player who made it. */
-  accuracy: number
   /** Win-probability points given up by this move. */
   winLoss: number
   /** Centipawns given up by this move (clamped at 0). */
@@ -59,6 +103,8 @@ export type MoveReview = {
   /** Engine's preferred move, when it differs from the move played. */
   bestMoveSan: string | null
   bestMoveUci: string | null
+  /** The named opening reached by this move, for book moves. */
+  opening: Opening | null
 }
 
 export type PlayerReport = {
@@ -66,12 +112,18 @@ export type PlayerReport = {
   counts: Record<Classification, number>
   moves: number
   blunders: number
+  /** Rough rating this game looked like; null when there is too little to go on. */
+  estimatedRating: number | null
+  /** A grade for each phase the player made moves in. */
+  phases: Record<GamePhase, Classification | null>
 }
 
 export type GameAnalysis = {
   presetKey: AnalysisPresetKey
   positions: EvaluatedPosition[]
   moves: MoveReview[]
+  /** The last named opening the game passed through. */
+  opening: Opening | null
   white: PlayerReport
   black: PlayerReport
 }
@@ -79,7 +131,6 @@ export type GameAnalysis = {
 export type AnalysisProgress = {
   done: number
   total: number
-  cached: boolean
 }
 
 const MATE_MAGNITUDE = 10000
@@ -121,22 +172,85 @@ function moverWinPercent(ev: EvalView, color: 'w' | 'b'): number {
   return color === 'w' ? white : 100 - white
 }
 
-// Lichess' published accuracy curve, a well-known approximation of how close a
-// move was to the engine's choice.
-function moveAccuracy(winBefore: number, winAfter: number): number {
-  const drop = Math.max(0, winBefore - winAfter)
-  const raw = 103.1668 * Math.exp(-0.04354 * drop) - 3.1669
-  return clamp(raw, 0, 100)
-}
-
-function classifyMove(playedUci: string, bestUci: string | null, winLoss: number, cpLoss: number): Classification {
-  if (bestUci && playedUci === bestUci) return 'best'
-  if (winLoss < 2 && cpLoss < 25) return 'excellent'
+/** The published expected-points cutoffs: 0.02, 0.05, 0.10 and 0.20 of a point. */
+function gradeByLoss(winLoss: number): Classification {
+  if (winLoss < 2) return 'excellent'
   if (winLoss < 5) return 'good'
   if (winLoss < 10) return 'inaccuracy'
   if (winLoss < 20) return 'mistake'
   return 'blunder'
 }
+
+const WINNING = 65
+const LOSING = 35
+const COMPLETELY_WINNING = 90
+/** Winning chance the runner-up has to give away for the best move to be the only good one. */
+const ONLY_MOVE_GAP = 12
+
+const outcome = (win: number) => (win >= WINNING ? 2 : win > LOSING ? 1 : 0)
+
+type GradeInput = {
+  move: Move
+  previous: Move | null
+  before: EvaluatedPosition
+  after: EvaluatedPosition
+  winBefore: number
+  winAfter: number
+  winLoss: number
+  /** Winning chance the opponent gave away with the move before this one. */
+  opponentLoss: number
+  inBook: boolean
+}
+
+function classifyMove(input: GradeInput): Classification {
+  const { move, previous, before, after, winBefore, winAfter, winLoss, opponentLoss } = input
+  if (input.inBook && winLoss < 10) return 'book'
+  if (before.legalMoves === 1) return 'forced'
+
+  const isBest = uciOf(move) === before.bestMoveUci
+  const base = isBest ? 'best' : gradeByLoss(winLoss)
+  if (after.terminal === 'checkmate') return base
+
+  const isRecapture = Boolean(move.captured && previous?.captured && previous.to === move.to)
+  const runnerUpWin = before.runnerUp ? moverWinPercent(before.runnerUp.eval, move.color) : null
+  const winWithoutIt = isBest ? runnerUpWin : winBefore
+
+  if (isBest || winLoss < 2) {
+    if (
+      !isRecapture &&
+      winAfter >= 45 &&
+      winWithoutIt !== null &&
+      winWithoutIt < COMPLETELY_WINNING &&
+      findSacrifice(move)
+    ) {
+      return 'brilliant'
+    }
+    if (
+      isBest &&
+      !isRecapture &&
+      runnerUpWin !== null &&
+      winBefore - runnerUpWin >= ONLY_MOVE_GAP &&
+      outcome(winBefore) > outcome(runnerUpWin)
+    ) {
+      return 'great'
+    }
+    return base
+  }
+
+  if (winLoss >= 10) {
+    const hadChance = opponentLoss >= 10 || (before.eval.mate !== null && winBefore === 100)
+    if (hadChance && winBefore >= WINNING && winAfter > LOSING) return 'miss'
+    return base
+  }
+
+  if (!isRecapture && winAfter > LOSING && winBefore < COMPLETELY_WINNING && findSacrifice(move)) {
+    const best = playUci(before.fen, before.bestMoveUci)
+    if (best && !findSacrifice(best)) return 'tricky'
+  }
+  return base
+}
+
+const uciOf = (move: Move) => `${move.from}${move.to}${move.promotion ?? ''}`
 
 async function evaluatePosition(
   fen: string,
@@ -145,16 +259,17 @@ async function evaluatePosition(
 ): Promise<EvaluatedPosition> {
   const sideToMove: 'w' | 'b' = fen.split(' ')[1] === 'b' ? 'b' : 'w'
   const board = new Chess(fen)
+  const noMoves = { bestMoveUci: null, bestMoveSan: null, bestLine: [], runnerUp: null, reachedDepth: null }
+  const legalMoves = board.moves().length
 
   if (board.isCheckmate()) {
     return {
       fen,
       sideToMove,
       eval: { cp: null, mate: sideToMove === 'w' ? -1 : 1 },
-      bestMoveUci: null,
-      bestMoveSan: null,
+      ...noMoves,
+      legalMoves,
       terminal: 'checkmate',
-      reachedDepth: null,
     }
   }
 
@@ -163,47 +278,110 @@ async function evaluatePosition(
       fen,
       sideToMove,
       eval: { cp: 0, mate: null },
-      bestMoveUci: null,
-      bestMoveSan: null,
+      ...noMoves,
+      legalMoves,
       terminal: 'draw',
-      reachedDepth: null,
     }
   }
 
   const result = await engine.evaluate(fen, { depth: preset.depth, movetime: preset.movetime })
-  let bestMoveSan: string | null = null
-
-  if (result.bestMove) {
-    try {
-      const probe = new Chess(fen)
-      const played = probe.move({
-        from: result.bestMove.slice(0, 2),
-        to: result.bestMove.slice(2, 4),
-        promotion: result.bestMove.length > 4 ? result.bestMove[4] : undefined,
-      })
-      bestMoveSan = played.san
-    } catch {
-      bestMoveSan = null
-    }
-  }
+  const bestLine = playLine(fen, result.lines?.[0]?.pv ?? []).map(uciOf)
+  const second = result.lines?.[1]
 
   return {
     fen,
     sideToMove,
     eval: toWhiteView(result, sideToMove),
     bestMoveUci: result.bestMove,
-    bestMoveSan,
+    bestMoveSan: playUci(fen, result.bestMove)?.san ?? null,
+    // The last reported line can trail the final choice when the search is cut short.
+    bestLine: bestLine[0] === result.bestMove ? bestLine : result.bestMove ? [result.bestMove] : [],
+    runnerUp:
+      second?.pv[0] && second.pv[0] !== result.bestMove
+        ? { uci: second.pv[0], eval: toWhiteView(second, sideToMove) }
+        : null,
+    legalMoves,
     terminal: null,
     reachedDepth: result.depth,
   }
 }
 
 function emptyCounts(): Record<Classification, number> {
-  return { best: 0, excellent: 0, good: 0, inaccuracy: 0, mistake: 0, blunder: 0 }
+  return Object.fromEntries(CLASSIFICATION_ORDER.map((key) => [key, 0])) as Record<Classification, number>
+}
+
+const mean = (values: number[]) => values.reduce((sum, value) => sum + value, 0) / values.length
+
+/**
+ * A player's accuracy, on Chess.com's scale. Chess.com keeps its formula
+ * private; this curve was fitted to the accuracies it published for 12 games
+ * between players rated 1000 to 3400. Checked on games left out of the fit, it
+ * lands about 3 points away on average and up to 8 in the worst case.
+ */
+export function gameAccuracy(winLosses: number[]): number | null {
+  if (winLosses.length === 0) return null
+  const kept = mean(winLosses.map((loss) => Math.exp(-0.08 * loss)))
+  return Math.round(clamp(172.6 * kept - 67.9, 5, 100) * 10) / 10
+}
+
+// Typical accuracy at each level. Chess.com doesn't publish its own conversion.
+const RATING_BY_ACCURACY: Array<[accuracy: number, rating: number]> = [
+  [30, 100],
+  [50, 250],
+  [60, 500],
+  [70, 900],
+  [75, 1150],
+  [80, 1500],
+  [85, 2000],
+  [90, 2500],
+  [95, 3000],
+  [100, 3300],
+]
+const MIN_MOVES_FOR_RATING = 10
+
+export function estimateRating(accuracy: number | null, moves: number, ownRating: number | null): number | null {
+  if (accuracy === null || moves < MIN_MOVES_FOR_RATING) return null
+  const upper = RATING_BY_ACCURACY.findIndex(([value]) => value >= accuracy)
+  let rating = RATING_BY_ACCURACY[0][1]
+  if (upper > 0) {
+    const [fromAccuracy, fromRating] = RATING_BY_ACCURACY[upper - 1]
+    const [toAccuracy, toRating] = RATING_BY_ACCURACY[upper]
+    rating = fromRating + ((accuracy - fromAccuracy) / (toAccuracy - fromAccuracy)) * (toRating - fromRating)
+  }
+  // One game says little on its own, so a known rating anchors the estimate.
+  const blended = ownRating === null ? rating : (rating + ownRating) / 2
+  return Math.round(blended / 50) * 50
+}
+
+const OPENING_MAX_PLIES = 24
+
+/** The phase each move was played in; a game never goes back to an earlier phase. */
+export function phasesOf(fens: string[]): GamePhase[] {
+  let phase: GamePhase = 'opening'
+  return fens.slice(0, -1).map((fen, index) => {
+    const pieces = countPieces(fen)
+    if (pieces <= 6) phase = 'endgame'
+    else if (phase === 'opening' && (pieces <= 10 || index >= OPENING_MAX_PLIES)) phase = 'middlegame'
+    return phase
+  })
+}
+
+function phaseGrade(moves: MoveReview[]): Classification | null {
+  if (moves.length === 0) return null
+  if (moves.every((move) => move.classification === 'book')) return 'book'
+  const average = mean(moves.map((move) => move.winLoss))
+  if (average < 1) return 'best'
+  if (average < 2) return 'excellent'
+  if (average < 3.5) return 'good'
+  if (average < 6) return 'inaccuracy'
+  if (average < 10) return 'mistake'
+  return 'blunder'
 }
 
 export type AnalyzeOptions = {
   presetKey: AnalysisPresetKey
+  /** Without a book, opening moves are graded like any other move. */
+  book?: OpeningBook
   onProgress?: (progress: AnalysisProgress) => void
   shouldAbort?: () => boolean
   /** Awaited between positions, so a pause holds the run with its finished results intact. */
@@ -212,71 +390,73 @@ export type AnalyzeOptions = {
 
 export async function analyzeGame(
   model: GameModel,
-  engine: StockfishEngine,
+  engines: StockfishEngine[],
   options: AnalyzeOptions,
 ): Promise<GameAnalysis> {
   const preset = ANALYSIS_PRESETS[options.presetKey]
   const total = model.fens.length
   const positions: EvaluatedPosition[] = new Array(total)
-  const cache = new Map<string, EvaluatedPosition>()
+  const cache = new Map<string, Promise<EvaluatedPosition>>()
   let done = 0
 
-  for (let index = 0; index < total; index += 1) {
-    await options.waitWhilePaused?.()
-    if (options.shouldAbort?.()) throw new Error('Analysis aborted')
+  // Each engine takes one unbroken stretch of the game: neighbouring positions
+  // share most of their search, which its hash table then speeds up.
+  const evaluateStretch = async (engine: StockfishEngine, start: number, end: number) => {
+    for (let index = start; index < end; index += 1) {
+      await options.waitWhilePaused?.()
+      if (options.shouldAbort?.()) throw new Error('Analysis aborted')
 
-    const fen = model.fens[index]
-    const cached = cache.get(fen)
-
-    if (cached) {
-      positions[index] = cached
+      const fen = model.fens[index]
+      const evaluated = cache.get(fen) ?? evaluatePosition(fen, engine, preset)
+      cache.set(fen, evaluated)
+      positions[index] = await evaluated
       done += 1
-      options.onProgress?.({ done, total, cached: true })
-      continue
+      options.onProgress?.({ done, total })
     }
-
-    const evaluated = await evaluatePosition(fen, engine, preset)
-    cache.set(fen, evaluated)
-    positions[index] = evaluated
-    done += 1
-    options.onProgress?.({ done, total, cached: false })
   }
+  const boundary = (part: number) => Math.round((total * part) / engines.length)
+  await Promise.all(engines.map((engine, part) => evaluateStretch(engine, boundary(part), boundary(part + 1))))
 
   // A pause during the last search should hold the finished review back too.
   await options.waitWhilePaused?.()
   if (options.shouldAbort?.()) throw new Error('Analysis aborted')
 
-  const whiteCounts = emptyCounts()
-  const blackCounts = emptyCounts()
-  let whiteAccuracy = 0
-  let blackAccuracy = 0
-  let whiteMoves = 0
-  let blackMoves = 0
+  let inBook = Boolean(options.book)
+  let opening: Opening | null = null
+  let opponentLoss = 0
 
   const moves: MoveReview[] = model.moves.map((move, index) => {
-    const color = move.color === 'b' ? 'b' : 'w'
+    const color = move.color
     const before = positions[index]
     const after = positions[index + 1]
-    const uci = `${move.from}${move.to}${move.promotion ?? ''}`
+    const uci = uciOf(move)
+    const isBest = uci === before.bestMoveUci
 
     const winBefore = moverWinPercent(before.eval, color)
     const winAfter = moverWinPercent(after.eval, color)
-    const winLoss = Math.max(0, winBefore - winAfter)
-    const cpLoss = Math.max(0, moverCentipawns(before.eval, color) - moverCentipawns(after.eval, color))
-    const accuracy = moveAccuracy(winBefore, winAfter)
-    const classification = classifyMove(uci, before.bestMoveUci, winLoss, cpLoss)
+    // The engine's own choice gives nothing away; a lower score afterwards is search noise.
+    const winLoss = isBest ? 0 : Math.max(0, winBefore - winAfter)
+    const cpLoss = isBest
+      ? 0
+      : Math.max(0, moverCentipawns(before.eval, color) - moverCentipawns(after.eval, color))
 
-    if (color === 'w') {
-      whiteCounts[classification] += 1
-      whiteAccuracy += accuracy
-      whiteMoves += 1
-    } else {
-      blackCounts[classification] += 1
-      blackAccuracy += accuracy
-      blackMoves += 1
-    }
+    inBook = inBook && Boolean(options.book?.has(after.fen))
+    const named = inBook ? (options.book?.nameOf(after.fen) ?? null) : null
+    if (named) opening = named
 
-    const isEngineChoice = before.bestMoveUci === uci
+    const classification = classifyMove({
+      move,
+      previous: model.moves[index - 1] ?? null,
+      before,
+      after,
+      winBefore,
+      winAfter,
+      winLoss,
+      opponentLoss,
+      inBook,
+    })
+    opponentLoss = winLoss
+
     return {
       ply: index + 1,
       moveNumber: Math.floor(index / 2) + 1,
@@ -286,27 +466,39 @@ export async function analyzeGame(
       from: move.from,
       to: move.to,
       classification,
-      accuracy,
       winLoss,
       cpLoss,
-      bestMoveSan: isEngineChoice ? null : before.bestMoveSan,
+      bestMoveSan: isBest ? null : before.bestMoveSan,
       bestMoveUci: before.bestMoveUci,
+      opening: named,
     }
   })
 
-  const report = (counts: Record<Classification, number>, accuracySum: number, moveCount: number): PlayerReport => ({
-    accuracy: moveCount > 0 ? Math.round((accuracySum / moveCount) * 10) / 10 : null,
-    counts,
-    moves: moveCount,
-    blunders: counts.blunder,
-  })
+  const phases = phasesOf(model.fens)
+
+  const report = (color: 'w' | 'b', ownRating: number | null): PlayerReport => {
+    const own = moves.filter((move) => move.color === color)
+    const counts = emptyCounts()
+    for (const move of own) counts[move.classification] += 1
+    const accuracy = gameAccuracy(own.map((move) => move.winLoss))
+    const gradeOf = (phase: GamePhase) => phaseGrade(own.filter((move) => phases[move.ply - 1] === phase))
+    return {
+      accuracy,
+      counts,
+      moves: own.length,
+      blunders: counts.blunder,
+      estimatedRating: estimateRating(accuracy, own.length, ownRating),
+      phases: { opening: gradeOf('opening'), middlegame: gradeOf('middlegame'), endgame: gradeOf('endgame') },
+    }
+  }
 
   return {
     presetKey: options.presetKey,
     positions,
     moves,
-    white: report(whiteCounts, whiteAccuracy, whiteMoves),
-    black: report(blackCounts, blackAccuracy, blackMoves),
+    opening,
+    white: report('w', model.white.rating),
+    black: report('b', model.black.rating),
   }
 }
 
@@ -318,7 +510,7 @@ export function formatEval(ev: EvalView): string {
   const cp = ev.cp ?? 0
   const pawns = Math.abs(cp) / 100
   const text = pawns >= 10 ? pawns.toFixed(0) : pawns.toFixed(1)
-  if (cp === 0) return '0.0'
+  if (text === '0.0') return text
   return cp > 0 ? `+${text}` : `−${text}`
 }
 

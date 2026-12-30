@@ -1,14 +1,17 @@
 # Mi-Chess Review
 
-Paste a link to a public Chess.com game and get a Stockfish review of it: a grade for every move, an accuracy score for each player, an evaluation graph, and the move the engine would have played instead.
+Paste a Chess.com or Lichess game link, a PGN, or a plain list of moves, and get a review in the style of Chess.com's Game Review: a grade and a short explanation for every move, accuracy and an estimated rating for each player, an evaluation graph, the engine's better line, and a chance to retry your mistakes.
 
 Live site: https://mi-chess-game-review.vercel.app
 
 ## How it works
 
-1. The server fetches the game from Chess.com and decodes its moves (`app/api/game`, `lib/chesscom.ts`, `lib/tcn.ts`).
-2. Stockfish 17.1, compiled to WebAssembly, evaluates every position in a Web Worker in your browser (`lib/engine.ts`).
-3. Each move is graded by how much winning chance it gave away, from best to blunder (`lib/review.ts`).
+1. For a link, the server fetches the game (`app/api/game`, `lib/chesscom.ts`, `lib/lichess.ts`). Pasted moves are read in the browser and never sent anywhere (`lib/game-input.ts`, `lib/pgn.ts`).
+2. Stockfish 17.1, compiled to WebAssembly, evaluates every position in up to three Web Workers in your browser (`lib/engine.ts`).
+3. Each move is graded by how much winning chance it gave away, using Chess.com's published cutoffs, plus rules for brilliant, great, miss, tricky, book and forced moves (`lib/review.ts`, `lib/tactics.ts`).
+4. The coach's notes are built from the engine's lines and the board (`lib/coach.ts`).
+
+Chess.com keeps its accuracy and rating formulas private, so those two numbers are estimates. The accuracy curve was fitted to 12 games Chess.com had already scored; on games left out of the fit it was about 3 points off on average. Chess.com doesn't share games against the computer by link, so paste the PGN for those.
 
 Quick, Balanced and Deep analysis trade speed for search depth. Only standard chess is supported, not variants or games from a custom starting position.
 
@@ -34,6 +37,10 @@ pnpm build
 ```
 
 GitHub Actions runs all three on every pull request and on every push to `main`. The build fails on type errors.
+
+## Opening names
+
+`lib/openings-data.json` is generated from the public-domain [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings) list. To refresh it, download its five `.tsv` files and run `node scripts/build-openings.mjs <folder>`.
 
 ## Credits
 

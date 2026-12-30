@@ -2,7 +2,7 @@ export const OG_IMAGE_SQUARE = {
   url: '/og/og-1x1.png',
   width: 1254,
   height: 1254,
-  alt: 'Mi-Chess Review — Stockfish game review for Chess.com links',
+  alt: 'Mi-Chess Review — free chess game review',
   type: 'image/png',
 } as const
 
@@ -10,7 +10,7 @@ export const OG_IMAGE_LANDSCAPE = {
   url: '/og/og-16x9.png',
   width: 1672,
   height: 941,
-  alt: 'Mi-Chess Review — Stockfish game review for Chess.com links',
+  alt: 'Mi-Chess Review — free chess game review',
   type: 'image/png',
 } as const
 

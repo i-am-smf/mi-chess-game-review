@@ -2,6 +2,7 @@ import { Chess, type Square } from 'chess.js'
 
 import { COMPUTER_GAME_MESSAGE } from './game-link'
 import type { GameErrorCode, GameKind, GamePayload, ParsedGameLink } from './game-types'
+import { buildPgn, openingNameFromUrl } from './pgn'
 import { decodeTcn } from './tcn'
 
 const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'
@@ -9,30 +10,13 @@ const REQUEST_TIMEOUT_MS = 9000
 const BROWSER_USER_AGENT =
   'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
 
-// Headers that describe chess.com's live position rather than the game itself.
-const PGN_SKIP_HEADERS = new Set(['SetUp', 'FEN', 'CurrentPosition', 'Link', 'StartTime', 'EndDate', 'EndTime', 'UTCDate', 'UTCTime', 'Timezone'])
-const PGN_HEADER_ORDER = [
-  'Event',
-  'Site',
-  'Date',
-  'White',
-  'Black',
-  'Result',
-  'WhiteElo',
-  'BlackElo',
-  'TimeControl',
-  'ECO',
-  'ECOUrl',
-  'Termination',
-]
-
-export class ChessComError extends Error {
+export class GameLoadError extends Error {
   code: GameErrorCode
   status: number
 
   constructor(code: GameErrorCode, message: string, status: number) {
     super(message)
-    this.name = 'ChessComError'
+    this.name = 'GameLoadError'
     this.code = code
     this.status = status
   }
@@ -61,7 +45,7 @@ function candidateKinds(kind: GameKind): GameKind[] {
   if (kind === 'daily') return ['daily', 'live']
   // A computer game's number can belong to an unrelated live or daily game, so
   // it must never be looked up there.
-  throw new ChessComError('unsupported_game', COMPUTER_GAME_MESSAGE, 422)
+  throw new GameLoadError('unsupported_game', COMPUTER_GAME_MESSAGE, 422)
 }
 
 async function requestGame(kind: GameKind, id: string): Promise<CallbackOutcome> {
@@ -105,7 +89,7 @@ function normalizeHeaders(raw: CallbackGame['pgnHeaders']): Record<string, strin
 function decodeMoves(tcn: string): string[] {
   const decoded = decodeTcn(tcn)
   if (!decoded) {
-    throw new ChessComError('unsupported_game', 'We couldn’t read the moves of this game. It may use a variant format that isn’t supported yet.', 422)
+    throw new GameLoadError('unsupported_game', 'We couldn’t read the moves of this game. It may use a variant format that isn’t supported yet.', 422)
   }
 
   const chess = new Chess()
@@ -113,7 +97,7 @@ function decodeMoves(tcn: string): string[] {
 
   for (const move of decoded) {
     if (!move.from || move.drop) {
-      throw new ChessComError('unsupported_game', 'This game uses variant moves that aren’t supported yet.', 422)
+      throw new GameLoadError('unsupported_game', 'This game uses variant moves that aren’t supported yet.', 422)
     }
 
     let played = tryPlay(chess, move.from, move.to, move.promotion)
@@ -125,7 +109,7 @@ function decodeMoves(tcn: string): string[] {
     }
 
     if (!played) {
-      throw new ChessComError('unsupported_game', 'We couldn’t decode the moves of this game. It may use a variant chess.com encodes differently.', 422)
+      throw new GameLoadError('unsupported_game', 'We couldn’t decode the moves of this game. It may use a variant chess.com encodes differently.', 422)
     }
     moves.push(played.san)
   }
@@ -156,17 +140,6 @@ function tryPlayAsCastling(chess: Chess, from: string, to: string) {
   }
 }
 
-function openingNameFromUrl(ecoUrl: string | undefined): string | null {
-  if (!ecoUrl) return null
-  try {
-    const slug = ecoUrl.split('/').filter(Boolean).pop()
-    if (!slug) return null
-    return decodeURIComponent(slug).replace(/-/g, ' ')
-  } catch {
-    return null
-  }
-}
-
 function formatTimeControl(game: CallbackGame, kind: GameKind): string {
   if (kind === 'daily' || game.daysPerTurn) {
     const days = game.daysPerTurn ?? 1
@@ -185,30 +158,7 @@ function formatTimeControl(game: CallbackGame, kind: GameKind): string {
   return increment > 0 ? `${minutesLabel}+${increment} min` : `${minutesLabel} min`
 }
 
-function buildPgn(headers: Record<string, string>, moves: string[], result: string | undefined): string {
-  const lines: string[] = []
-  const ordered = [...PGN_HEADER_ORDER, ...Object.keys(headers).filter((key) => !PGN_HEADER_ORDER.includes(key))]
-  const seen = new Set<string>()
-
-  for (const key of ordered) {
-    if (seen.has(key) || PGN_SKIP_HEADERS.has(key)) continue
-    const value = headers[key]
-    if (value === undefined || value === '') continue
-    seen.add(key)
-    lines.push(`[${key} "${value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"]`)
-  }
-
-  const movetext: string[] = []
-  moves.forEach((san, index) => {
-    if (index % 2 === 0) movetext.push(`${index / 2 + 1}.`)
-    movetext.push(san)
-  })
-  if (result) movetext.push(result)
-
-  return `${lines.join('\n')}\n\n${movetext.join(' ')}\n`
-}
-
-export async function loadGame(link: ParsedGameLink): Promise<GamePayload> {
+export async function loadChessComGame(link: ParsedGameLink): Promise<GamePayload> {
   let game: CallbackGame | null = null
   let sawUnavailable = false
 
@@ -223,25 +173,25 @@ export async function loadGame(link: ParsedGameLink): Promise<GamePayload> {
 
   if (!game) {
     if (sawUnavailable) {
-      throw new ChessComError('upstream_unavailable', 'Chess.com didn’t hand that game over just now. Give it a moment and try again.', 502)
+      throw new GameLoadError('upstream_unavailable', 'Chess.com didn’t hand that game over just now. Try again in a moment, or paste the game’s moves instead.', 502)
     }
-    throw new ChessComError('not_found', 'We couldn’t find that game on Chess.com. It may be private, deleted, or a game type we can’t fetch yet.', 404)
+    throw new GameLoadError('not_found', 'We couldn’t find that game on Chess.com. It may be private, deleted, or a game type we can’t fetch yet. You can paste its moves instead.', 404)
   }
 
   if (game.type && game.type !== 'chess') {
     const variant = game.typeName ?? game.type
-    throw new ChessComError('unsupported_game', `Only standard chess games can be reviewed right now — this one is ${variant}.`, 422)
+    throw new GameLoadError('unsupported_game', `Only standard chess games can be reviewed right now — this one is ${variant}.`, 422)
   }
 
   const headers = normalizeHeaders(game.pgnHeaders)
   const setup = game.initialSetup || headers.FEN
   if (setup && setup !== START_FEN) {
-    throw new ChessComError('unsupported_game', 'Games that start from a custom position or Chess960 setup aren’t supported yet.', 422)
+    throw new GameLoadError('unsupported_game', 'Games that start from a custom position or Chess960 setup aren’t supported yet.', 422)
   }
 
   const moves = decodeMoves(game.moveList ?? '')
   if (moves.length === 0) {
-    throw new ChessComError('not_found', 'This game doesn’t have any moves to review yet.', 422)
+    throw new GameLoadError('not_found', 'This game doesn’t have any moves to review yet.', 422)
   }
 
   return {

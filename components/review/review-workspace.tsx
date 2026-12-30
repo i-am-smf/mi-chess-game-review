@@ -5,10 +5,13 @@ import Link from 'next/link'
 import { ArrowLeft, RotateCw } from 'lucide-react'
 
 import { AirplaneIcon } from '@/components/ui/airplane'
-import { StockfishEngine } from '@/lib/engine'
+import { startEngines } from '@/lib/engine'
 import { INVALID_LINK_MESSAGE, parseGameLink } from '@/lib/game-link'
 import { buildGameModel, type GameModel } from '@/lib/game-model'
+import { pgnFromHash } from '@/lib/game-input'
 import type { GamePayload } from '@/lib/game-types'
+import { loadOpeningBook } from '@/lib/openings'
+import { parseMovesText } from '@/lib/pgn'
 import { PauseGate } from '@/lib/pause-gate'
 import { analyzeGame, type AnalysisPresetKey, type GameAnalysis } from '@/lib/review'
 
@@ -42,6 +45,28 @@ export function ReviewWorkspace({ initialUrl }: { initialUrl: string }) {
     setEngineError(null)
     setStatus('fetching')
 
+    const openGame = (payload: GamePayload) => {
+      const built = buildGameModel(payload)
+      if (!built) {
+        setFetchError('We couldn’t replay the moves of this game. It may use a format we don’t support yet.')
+        setStatus('error')
+        return
+      }
+      setModel(built)
+      setStatus('analyzing')
+    }
+
+    const pasted = initialUrl ? null : pgnFromHash(window.location.hash)
+    if (pasted) {
+      const parsed = parseMovesText(pasted)
+      if (parsed.ok) openGame(parsed.game)
+      else {
+        setFetchError(parsed.message)
+        setStatus('error')
+      }
+      return
+    }
+
     if (!parseGameLink(initialUrl)) {
       setFetchError(INVALID_LINK_MESSAGE)
       setStatus('error')
@@ -62,15 +87,7 @@ export function ReviewWorkspace({ initialUrl }: { initialUrl: string }) {
           return
         }
 
-        const built = buildGameModel(data as GamePayload)
-        if (!built) {
-          setFetchError('We couldn’t replay the moves of this game. It may use a format we don’t support yet.')
-          setStatus('error')
-          return
-        }
-
-        setModel(built)
-        setStatus('analyzing')
+        openGame(data as GamePayload)
       } catch (error) {
         if (cancelled) return
         if (error instanceof DOMException && error.name === 'AbortError') return
@@ -89,23 +106,29 @@ export function ReviewWorkspace({ initialUrl }: { initialUrl: string }) {
   useEffect(() => {
     if (!model) return
     let cancelled = false
-    const engine = new StockfishEngine()
+    const engines = startEngines()
     // Pausing holds this run between positions instead of ending it. Keeping the same
-    // engine alive also keeps its hash table, which later evaluations depend on.
+    // engines alive also keeps their hash tables, which later evaluations depend on.
     const pauseGate = new PauseGate()
     pauseGateRef.current = pauseGate
 
     setEngineError(null)
     setProgress({ done: 0, total: model.moves.length + 1 })
 
-    analyzeGame(model, engine, {
-      presetKey,
-      shouldAbort: () => cancelled,
-      waitWhilePaused: () => pauseGate.wait(),
-      onProgress: (next) => {
-        if (!cancelled) setProgress({ done: next.done, total: next.total })
-      },
-    })
+    loadOpeningBook()
+      // A review without book moves beats no review at all.
+      .catch(() => undefined)
+      .then((book) =>
+        analyzeGame(model, engines, {
+          presetKey,
+          book,
+          shouldAbort: () => cancelled,
+          waitWhilePaused: () => pauseGate.wait(),
+          onProgress: (next) => {
+            if (!cancelled) setProgress({ done: next.done, total: next.total })
+          },
+        }),
+      )
       .then((result) => {
         if (cancelled) return
         setAnalysis(result)
@@ -119,13 +142,13 @@ export function ReviewWorkspace({ initialUrl }: { initialUrl: string }) {
         setStatus('error')
       })
       .finally(() => {
-        engine.dispose()
+        engines.forEach((engine) => engine.dispose())
       })
 
     return () => {
       cancelled = true
       pauseGate.resume()
-      engine.dispose()
+      engines.forEach((engine) => engine.dispose())
     }
   }, [model, presetKey, runAttempt])
 
@@ -140,7 +163,7 @@ export function ReviewWorkspace({ initialUrl }: { initialUrl: string }) {
   const backLink = (
     <Link
       href="/"
-      className="mb-6 inline-flex min-h-11 items-center gap-1.5 rounded-sm text-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-brass/60 focus-visible:outline-none"
+      className="mb-1 inline-flex min-h-11 items-center gap-1.5 rounded-sm text-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-brass/60 focus-visible:outline-none"
     >
       <ArrowLeft className="size-3.5" aria-hidden="true" />
       Review another game
@@ -150,7 +173,7 @@ export function ReviewWorkspace({ initialUrl }: { initialUrl: string }) {
   if (!model) {
     if (status === 'error') {
       return (
-        <div className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 lg:py-10">
+        <div className="mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 lg:py-10">
           {backLink}
           <div className="mx-auto max-w-xl rounded-2xl border border-border bg-surface p-6 sm:p-8">
             <AirplaneIcon className="size-6 text-mistake" aria-hidden="true" />
@@ -171,7 +194,7 @@ export function ReviewWorkspace({ initialUrl }: { initialUrl: string }) {
                 href="/"
                 className="inline-flex min-h-11 items-center rounded-lg border border-border bg-surface px-3.5 text-sm font-medium text-foreground/90 transition-colors hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-brass/60 focus-visible:outline-none"
               >
-                Paste another link
+                Paste another game
               </Link>
             </div>
           </div>
@@ -180,16 +203,15 @@ export function ReviewWorkspace({ initialUrl }: { initialUrl: string }) {
     }
 
     return (
-      <div className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 lg:py-10">
+      <div className="mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 lg:py-10">
         {backLink}
         <div className="mx-auto flex max-w-md flex-col items-center rounded-2xl border border-border bg-surface px-6 py-12 text-center">
           <AirplaneIcon className="size-6 animate-spin text-brass" aria-hidden="true" />
           <h1 className="mt-4 font-display text-xl font-semibold tracking-tight">
-            Pulling the game from Chess.com
+            Fetching the game
           </h1>
           <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-            Fetching the moves and headers for{' '}
-            <span className="break-all text-foreground/80">{initialUrl}</span>
+            <span className="break-all">{initialUrl}</span>
           </p>
         </div>
       </div>
@@ -200,9 +222,9 @@ export function ReviewWorkspace({ initialUrl }: { initialUrl: string }) {
     status === 'paused' ? 'paused' : status === 'error' ? 'engine-error' : 'analyzing'
 
   return (
-    <div className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 lg:py-10">
+    <div className="mx-auto w-full max-w-7xl px-4 py-3 sm:px-6">
       {backLink}
-      <GameHeading model={model} />
+      <GameHeading model={model} opening={analysis?.opening ?? null} />
 
       {status === 'done' && analysis ? (
         <AnalysisView model={model} analysis={analysis} onPresetChange={handlePresetChange} />

@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   ChevronLeft,
   ChevronRight,
@@ -10,25 +10,28 @@ import {
   Pause,
   Play,
 } from 'lucide-react'
-import { Chessboard } from 'react-chessboard'
 
+import { BOARD_THEMES, readBoardTheme, storeBoardTheme } from '@/lib/board-themes'
+import { coachNote, type CoachNote } from '@/lib/coach'
 import type { GameModel } from '@/lib/game-model'
 import {
   formatEval,
   formatMoveLabel,
-  winPercentForWhite,
+  KEY_CLASSIFICATIONS,
   type AnalysisPresetKey,
+  type Classification,
   type GameAnalysis,
-  type MoveReview,
-  type PlayerReport,
 } from '@/lib/review'
+import { playLine, playUci } from '@/lib/tactics'
 import { cn } from '@/lib/utils'
 
-import { CLASSIFICATION_STYLES } from './classification'
+import { CoachCard } from './coach-card'
 import { EvalBar } from './eval-bar'
 import { EvalGraph } from './eval-graph'
 import { MoveList } from './move-list'
-import { SummaryPanel } from './summary-panel'
+import { PlayerStrip } from './player-strip'
+import { ReportPanel } from './report-panel'
+import { ReviewBoard } from './review-board'
 
 type AnalysisViewProps = {
   model: GameModel
@@ -36,24 +39,21 @@ type AnalysisViewProps = {
   onPresetChange: (key: AnalysisPresetKey) => void
 }
 
-type Color = 'white' | 'black'
+/** What the board shows: the game, the engine's better line, or a second try at a move. */
+type Mode =
+  | { kind: 'game' }
+  | { kind: 'line'; step: number }
+  | { kind: 'retry'; outcome: 'waiting' | 'wrong' | 'solved'; hint: boolean; solvedWith: string | null }
 
-function firstInterestingPly(moves: MoveReview[]): number {
-  const blunder = moves.find((move) => move.classification === 'blunder')
-  if (blunder) return blunder.ply
-  const mistake = moves.find((move) => move.classification === 'mistake')
-  return mistake ? mistake.ply : 0
-}
+type Tab = 'report' | 'moves'
 
-function annotationFor(move: MoveReview): string {
-  if (move.classification === 'best') return 'Top engine choice — nothing better was on the board.'
-  if (move.classification === 'excellent') return 'Practically as good as the engine’s pick.'
-  if (move.classification === 'good') return 'A solid move; the evaluation barely moved.'
-  const better = move.bestMoveSan ? ` Engine preferred ${move.bestMoveSan}.` : ''
-  if (move.classification === 'inaccuracy') return `This let some of the advantage slip.${better}`
-  if (move.classification === 'mistake') return `A costly slip — the evaluation swung.${better}`
-  return `A blunder — this changes the game.${better}`
-}
+const GAME: Mode = { kind: 'game' }
+const LINE_LENGTH = 8
+const RETRY_GRADES: ReadonlySet<Classification> = new Set(['tricky', 'inaccuracy', 'mistake', 'miss', 'blunder'])
+
+const ACTION =
+  'inline-flex min-h-10 items-center rounded-lg border border-border bg-surface px-3 text-sm font-medium transition-colors hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-brass/60 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-40'
+const PRIMARY_ACTION = cn(ACTION, 'border-transparent bg-brass font-semibold text-primary-foreground hover:bg-brass/90')
 
 function BoardButton({
   label,
@@ -76,7 +76,7 @@ function BoardButton({
       onClick={onClick}
       disabled={disabled}
       className={cn(
-        'inline-flex size-11 items-center justify-center rounded-lg border transition-colors focus-visible:ring-2 focus-visible:ring-brass/60 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-35',
+        'inline-flex h-11 min-w-10 flex-1 items-center justify-center rounded-lg border transition-colors focus-visible:ring-2 focus-visible:ring-brass/60 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-35 sm:max-w-16',
         active
           ? 'border-brass/40 bg-brass/15 text-brass hover:bg-brass/25'
           : 'border-border bg-surface text-foreground/85 hover:bg-surface-2 hover:text-foreground',
@@ -87,88 +87,50 @@ function BoardButton({
   )
 }
 
-function PlayerStrip({
-  color,
-  name,
-  rating,
-  report,
-}: {
-  color: Color
-  name: string
-  rating: number | null
-  report: PlayerReport
-}) {
-  return (
-    <div className="flex items-center justify-between gap-3 py-2">
-      <div className="flex min-w-0 items-center gap-2.5">
-        <span
-          className={cn(
-            'size-3 shrink-0 rounded-[3px] border border-border',
-            color === 'white' ? 'bg-foreground' : 'bg-surface-2',
-          )}
-          aria-hidden="true"
-        />
-        <p className="truncate font-medium">{name}</p>
-        {rating !== null ? (
-          <span className="text-sm text-muted-foreground tabular-nums">{rating}</span>
-        ) : null}
-      </div>
-      {report.accuracy !== null ? (
-        <span className="shrink-0 rounded-md border border-border bg-surface px-2 py-0.5 text-xs font-medium tabular-nums">
-          {report.accuracy.toFixed(1)}% <span className="text-muted-foreground">accuracy</span>
-        </span>
-      ) : null}
-    </div>
-  )
-}
-
 export function AnalysisView({ model, analysis, onPresetChange }: AnalysisViewProps) {
   const totalPlies = model.moves.length
-  const [currentPly, setCurrentPly] = useState(() => firstInterestingPly(analysis.moves))
+  const boardRef = useRef<HTMLElement | null>(null)
+  const [currentPly, setCurrentPly] = useState(0)
+  const [mode, setMode] = useState<Mode>(GAME)
+  const [tab, setTab] = useState<Tab>('report')
   const [orientation, setOrientation] = useState<'white' | 'black'>('white')
   const [playing, setPlaying] = useState(false)
+  // This only renders once a game has loaded in the browser, so storage is available.
+  const [theme, setTheme] = useState(readBoardTheme)
+
+  const goTo = useCallback(
+    (ply: number) => {
+      setPlaying(false)
+      setMode(GAME)
+      setCurrentPly(Math.min(totalPlies, Math.max(0, ply)))
+    },
+    [totalPlies],
+  )
+
+  const togglePlay = useCallback(() => {
+    setMode(GAME)
+    if (!playing && currentPly >= totalPlies) setCurrentPly(0)
+    setPlaying(!playing)
+  }, [playing, currentPly, totalPlies])
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null
-      if (
-        target &&
-        (target.tagName === 'INPUT' ||
-          target.tagName === 'TEXTAREA' ||
-          target.tagName === 'SELECT' ||
-          target.isContentEditable)
-      ) {
-        return
-      }
+      if (target?.closest('input, textarea, select, [contenteditable="true"]')) return
       if (event.metaKey || event.ctrlKey || event.altKey) return
 
-      if (event.key === 'ArrowLeft') {
-        event.preventDefault()
-        setPlaying(false)
-        setCurrentPly((ply) => Math.max(0, ply - 1))
-      } else if (event.key === 'ArrowRight') {
-        event.preventDefault()
-        setPlaying(false)
-        setCurrentPly((ply) => Math.min(totalPlies, ply + 1))
-      } else if (event.key === 'Home') {
-        event.preventDefault()
-        setPlaying(false)
-        setCurrentPly(0)
-      } else if (event.key === 'End') {
-        event.preventDefault()
-        setPlaying(false)
-        setCurrentPly(totalPlies)
-      } else if (event.key === ' ') {
-        event.preventDefault()
-        setPlaying((value) => {
-          if (!value && currentPly >= totalPlies) setCurrentPly(0)
-          return !value
-        })
-      }
+      if (event.key === 'ArrowLeft') goTo(currentPly - 1)
+      else if (event.key === 'ArrowRight') goTo(currentPly + 1)
+      else if (event.key === 'Home') goTo(0)
+      else if (event.key === 'End') goTo(totalPlies)
+      // On a focused button, space already presses that button.
+      else if (event.key === ' ' && !target?.closest('button, a')) togglePlay()
+      else return
+      event.preventDefault()
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [totalPlies, currentPly])
+  }, [currentPly, totalPlies, goTo, togglePlay])
 
   useEffect(() => {
     if (!playing) return
@@ -176,247 +138,306 @@ export function AnalysisView({ model, analysis, onPresetChange }: AnalysisViewPr
       setPlaying(false)
       return
     }
-    const timer = window.setTimeout(() => {
-      setCurrentPly((ply) => Math.min(totalPlies, ply + 1))
-    }, 700)
+    const timer = window.setTimeout(() => setCurrentPly((ply) => Math.min(totalPlies, ply + 1)), 1100)
     return () => window.clearTimeout(timer)
   }, [playing, currentPly, totalPlies])
 
-  const safePly = Math.min(currentPly, totalPlies)
-  const fen = model.fens[safePly]
-  const position = analysis.positions[safePly]
-  const currentMove = safePly > 0 ? analysis.moves[safePly - 1] : null
-  const positionBeforeMove = safePly > 0 ? analysis.positions[safePly - 1] : null
+  const review = currentPly > 0 ? analysis.moves[currentPly - 1] : null
+  const before = currentPly > 0 ? analysis.positions[currentPly - 1] : null
+  const position = analysis.positions[currentPly]
+  const canImprove = Boolean(review && RETRY_GRADES.has(review.classification) && before?.bestMoveUci)
+  const line = mode.kind === 'line' && before ? playLine(before.fen, before.bestLine.slice(0, LINE_LENGTH)) : []
+  const nextKey = analysis.moves.find((move) => move.ply > currentPly && KEY_CLASSIFICATIONS.has(move.classification))
 
-  const topColor: Color = orientation === 'white' ? 'black' : 'white'
-  const bottomColor: Color = orientation === 'white' ? 'white' : 'black'
-  const playerInfo = (color: Color) =>
-    color === 'white'
-      ? { name: model.white.name, rating: model.white.rating, report: analysis.white }
-      : { name: model.black.name, rating: model.black.rating, report: analysis.black }
-
-  const squareStyles: Record<string, CSSProperties> = {}
-  if (currentMove) {
-    const highlight = 'color-mix(in srgb, var(--brass) 42%, transparent)'
-    squareStyles[currentMove.from] = { backgroundColor: highlight }
-    squareStyles[currentMove.to] = { backgroundColor: highlight }
+  const startReview = () => {
+    setTab('moves')
+    goTo(1)
+    boardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
 
-  const showBestArrow =
-    currentMove &&
-    positionBeforeMove?.bestMoveUci &&
-    positionBeforeMove.bestMoveUci !== currentMove.uci &&
-    (currentMove.classification === 'inaccuracy' ||
-      currentMove.classification === 'mistake' ||
-      currentMove.classification === 'blunder')
-
-  const arrows = showBestArrow
-    ? [
-        {
-          startSquare: positionBeforeMove.bestMoveUci!.slice(0, 2),
-          endSquare: positionBeforeMove.bestMoveUci!.slice(2, 4),
-          color: 'var(--best)',
-        },
-      ]
-    : []
-
-  const boardOptions = {
-    id: 'review-board',
-    position: fen,
-    boardOrientation: orientation,
-    allowDragging: false,
-    allowDrawingArrows: false,
-    showNotation: true,
-    animationDurationInMs: 180,
-    darkSquareStyle: { backgroundColor: 'var(--board-dark)' },
-    lightSquareStyle: { backgroundColor: 'var(--board-light)' },
-    squareStyles,
-    arrows,
+  const findMove = (color: 'w' | 'b', classification: Classification) => {
+    const matches = analysis.moves.filter((move) => move.color === color && move.classification === classification)
+    const next = matches.find((move) => move.ply > currentPly) ?? matches[0]
+    if (next) goTo(next.ply)
   }
 
-  const topPlayer = playerInfo(topColor)
-  const bottomPlayer = playerInfo(bottomColor)
-  const moveStyle = currentMove ? CLASSIFICATION_STYLES[currentMove.classification] : null
-  const whiteShare = Math.round(winPercentForWhite(position.eval))
-
-  const stopAndSelect = (ply: number) => {
-    setPlaying(false)
-    setCurrentPly(ply)
+  const tryMove = (from: string, to: string): boolean => {
+    if (mode.kind !== 'retry' || mode.outcome === 'solved' || !before) return false
+    const runnerUp = before.runnerUp
+    // The runner-up is a fair answer too when it is practically as strong.
+    const accepted = [before.bestMoveUci]
+    if (runnerUp && before.eval.cp !== null && runnerUp.eval.cp !== null && Math.abs(before.eval.cp - runnerUp.eval.cp) <= 20) {
+      accepted.push(runnerUp.uci)
+    }
+    const solved = accepted.find((uci) => uci?.slice(0, 4) === `${from}${to}`)
+    if (solved) {
+      setMode({ kind: 'retry', outcome: 'solved', hint: false, solvedWith: solved })
+      return true
+    }
+    // Dropping a piece back on its square, or somewhere it can't go, isn't an attempt.
+    if (playUci(before.fen, `${from}${to}q`) || playUci(before.fen, `${from}${to}`)) {
+      setMode({ ...mode, outcome: 'wrong' })
+    }
+    return false
   }
 
-  const togglePlay = () => {
-    setPlaying((value) => {
-      if (!value && safePly >= totalPlies) setCurrentPly(0)
-      return !value
-    })
+  let fen = model.fens[currentPly]
+  let lastMove: { from: string; to: string; classification?: Classification } | null = review
+  let arrow: { from: string; to: string } | null = null
+  let note: CoachNote
+  let badge: Classification | null = review?.classification ?? null
+  let evaluation: string | undefined = formatEval(position.eval)
+
+  if (mode.kind === 'line' && before && review) {
+    const shown = line[mode.step - 1]
+    fen = shown?.after ?? before.fen
+    lastMove = shown ? { from: shown.from, to: shown.to, classification: mode.step === 1 ? 'best' : undefined } : null
+    badge = 'best'
+    note = {
+      title: `Better was ${review.bestMoveSan ?? ''}`,
+      detail: line.map((move) => move.san).join(' '),
+    }
+    evaluation = formatEval(before.eval)
+  } else if (mode.kind === 'retry' && before && review) {
+    const solved = playUci(before.fen, mode.solvedWith)
+    fen = solved?.after ?? before.fen
+    lastMove = solved ? { from: solved.from, to: solved.to, classification: 'best' } : null
+    badge = solved ? 'best' : null
+    evaluation = undefined
+    note = solved
+      ? { title: `Yes, ${solved.san}!`, detail: 'That is the move the engine was looking for.' }
+      : mode.outcome === 'wrong'
+        ? { title: 'Not that one', detail: 'Try again, or ask for a hint.' }
+        : {
+            title: `Find a better move than ${review.san}`,
+            detail: `${review.color === 'w' ? 'White' : 'Black'} to play. Move a piece on the board.`,
+          }
+  } else if (review && before) {
+    note = coachNote(review, model.moves[currentPly - 1], model.moves[currentPly - 2] ?? null, before, position)
+    if (canImprove && before.bestMoveUci) {
+      arrow = { from: before.bestMoveUci.slice(0, 2), to: before.bestMoveUci.slice(2, 4) }
+    }
+  } else {
+    const keyMoves = analysis.moves.filter((move) => KEY_CLASSIFICATIONS.has(move.classification)).length
+    note = {
+      title: 'Your review is ready',
+      detail:
+        keyMoves > 0
+          ? `There ${keyMoves === 1 ? 'is 1 key moment' : `are ${keyMoves} key moments`} in this game. Step through the moves and I’ll explain each one.`
+          : 'A steady game with no big swings. Step through the moves and I’ll explain each one.',
+    }
+    evaluation = undefined
   }
+
+  const strip = (color: 'white' | 'black') => (
+    <PlayerStrip
+      color={color}
+      name={model[color].name}
+      rating={model[color].rating}
+      accuracy={analysis[color].accuracy}
+      fen={fen}
+    />
+  )
 
   return (
-    <div className="flex flex-col gap-6">
-      <SummaryPanel model={model} analysis={analysis} onPresetChange={onPresetChange} />
-
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(360px,430px)] lg:items-start">
-        <section aria-label="Game board and playback" className="mx-auto w-full max-w-[620px] lg:mx-0">
-          <div className="flex gap-3">
-            <EvalBar ev={position.eval} orientation={orientation} className="my-11" />
-
-            <div className="min-w-0 flex-1">
-            <PlayerStrip
-              color={topColor}
-              name={topPlayer.name}
-              rating={topPlayer.rating}
-              report={topPlayer.report}
+    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(360px,440px)] lg:items-start">
+      <section
+        ref={boardRef}
+        aria-label="Game board and playback"
+        className="mx-auto w-full max-w-[720px] scroll-mt-2 lg:sticky lg:top-4"
+        style={{ width: 'min(100%, max(320px, calc(100dvh - 230px)))' }}
+      >
+        <div className="flex gap-2 sm:gap-3">
+          <EvalBar ev={mode.kind === 'game' ? position.eval : (before ?? position).eval} orientation={orientation} className="my-12" />
+          <div className="min-w-0 flex-1">
+            {strip(orientation === 'white' ? 'black' : 'white')}
+            <ReviewBoard
+              id="review-board"
+              fen={fen}
+              orientation={orientation}
+              theme={theme}
+              lastMove={lastMove}
+              arrow={arrow}
+              hintSquare={mode.kind === 'retry' && mode.hint ? before?.bestMoveUci?.slice(0, 2) : null}
+              onMove={mode.kind === 'retry' && mode.outcome !== 'solved' ? tryMove : undefined}
             />
-
-            <div className="overflow-hidden rounded-lg border border-border shadow-2xl shadow-black/40">
-              <Chessboard options={boardOptions} />
-            </div>
-
-            <PlayerStrip
-              color={bottomColor}
-              name={bottomPlayer.name}
-              rating={bottomPlayer.rating}
-              report={bottomPlayer.report}
-            />
-
-            <p className="sr-only" aria-live="polite">
-              {currentMove && moveStyle
-                ? `${formatMoveLabel(currentMove)}: ${moveStyle.label}. Position after move ${safePly} of ${totalPlies}. Evaluation ${formatEval(position.eval)} for White.`
-                : 'Starting position.'}
-            </p>
-
-            <div className="mt-2 flex flex-wrap items-center gap-2">
-              <BoardButton
-                label="Start of game"
-                onClick={() => stopAndSelect(0)}
-                disabled={safePly === 0}
-              >
-                <ChevronsLeft className="size-4" aria-hidden="true" />
-              </BoardButton>
-              <BoardButton
-                label="Previous move"
-                onClick={() => stopAndSelect(Math.max(0, safePly - 1))}
-                disabled={safePly === 0}
-              >
-                <ChevronLeft className="size-4" aria-hidden="true" />
-              </BoardButton>
-              <BoardButton
-                label={playing ? 'Pause replay' : 'Play replay'}
-                onClick={togglePlay}
-                active={playing}
-              >
-                {playing ? (
-                  <Pause className="size-4" aria-hidden="true" />
-                ) : (
-                  <Play className="size-4" aria-hidden="true" />
-                )}
-              </BoardButton>
-              <BoardButton
-                label="Next move"
-                onClick={() => stopAndSelect(Math.min(totalPlies, safePly + 1))}
-                disabled={safePly === totalPlies}
-              >
-                <ChevronRight className="size-4" aria-hidden="true" />
-              </BoardButton>
-              <BoardButton
-                label="End of game"
-                onClick={() => stopAndSelect(totalPlies)}
-                disabled={safePly === totalPlies}
-              >
-                <ChevronsRight className="size-4" aria-hidden="true" />
-              </BoardButton>
-
-              <div className="ml-auto flex items-center gap-2">
-                <span className="text-sm text-muted-foreground tabular-nums">
-                  {safePly} / {totalPlies}
-                </span>
-                <BoardButton
-                  label="Flip board"
-                  onClick={() =>
-                    setOrientation((value) => (value === 'white' ? 'black' : 'white'))
-                  }
-                >
-                  <FlipHorizontal2 className="size-4" aria-hidden="true" />
-                </BoardButton>
-              </div>
-            </div>
-
-            <div className="mt-4 rounded-xl border border-border bg-surface p-4">
-              {currentMove && moveStyle ? (
-                <>
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-                    <span
-                      className={cn(
-                        'inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs font-semibold tracking-wide uppercase',
-                        moveStyle.chip,
-                      )}
-                    >
-                      <span aria-hidden="true">{moveStyle.mark}</span>
-                      {moveStyle.label}
-                    </span>
-                    <p className="font-display text-lg font-semibold">
-                      {formatMoveLabel(currentMove)}
-                    </p>
-                    <p className="ml-auto text-sm text-muted-foreground tabular-nums">
-                      {formatEval(analysis.positions[safePly - 1].eval)}
-                      <span className="mx-1.5" aria-hidden="true">
-                        →
-                      </span>
-                      {formatEval(position.eval)}
-                    </p>
-                  </div>
-                  <p className="mt-2.5 text-sm leading-relaxed text-muted-foreground">
-                    {annotationFor(currentMove)}
-                  </p>
-                  <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-border/70 pt-2.5 text-xs text-muted-foreground">
-                    <span>
-                      Move accuracy{' '}
-                      <span className="font-semibold text-foreground/90 tabular-nums">
-                        {Math.round(currentMove.accuracy)}%
-                      </span>
-                    </span>
-                    <span>
-                      White winning chances{' '}
-                      <span className="font-semibold text-foreground/90 tabular-nums">
-                        {whiteShare}%
-                      </span>
-                    </span>
-                    {showBestArrow ? (
-                      <span className="flex items-center gap-1.5">
-                        <span className="size-2 rounded-full bg-best" aria-hidden="true" />
-                        Arrow: engine’s choice
-                      </span>
-                    ) : null}
-                  </div>
-                </>
-              ) : (
-                <>
-                  <p className="font-display text-base font-semibold">Starting position</p>
-                  <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
-                    Step through with the arrow keys, press play, or pick a move from the list.
-                    Whenever a move gave something away, a green arrow shows what Stockfish would
-                    have played instead.
-                  </p>
-                </>
-              )}
-            </div>
+            {strip(orientation)}
           </div>
         </div>
-        </section>
 
-        <div className="flex min-w-0 flex-col gap-6">
-          <EvalGraph
-            positions={analysis.positions}
-            moves={analysis.moves}
-            currentPly={safePly}
-            onSelectPly={stopAndSelect}
-          />
-          <MoveList
-            moves={analysis.moves}
-            positions={analysis.positions}
-            currentPly={safePly}
-            onSelectPly={stopAndSelect}
-          />
+        <div className="mt-1 flex items-center gap-1.5 sm:gap-2">
+          <BoardButton label="Start of game" onClick={() => goTo(0)} disabled={currentPly === 0}>
+            <ChevronsLeft className="size-5" aria-hidden="true" />
+          </BoardButton>
+          <BoardButton label="Previous move" onClick={() => goTo(currentPly - 1)} disabled={currentPly === 0}>
+            <ChevronLeft className="size-5" aria-hidden="true" />
+          </BoardButton>
+          <BoardButton label={playing ? 'Pause replay' : 'Play replay'} onClick={togglePlay} active={playing}>
+            {playing ? <Pause className="size-5" aria-hidden="true" /> : <Play className="size-5" aria-hidden="true" />}
+          </BoardButton>
+          <BoardButton label="Next move" onClick={() => goTo(currentPly + 1)} disabled={currentPly === totalPlies}>
+            <ChevronRight className="size-5" aria-hidden="true" />
+          </BoardButton>
+          <BoardButton label="End of game" onClick={() => goTo(totalPlies)} disabled={currentPly === totalPlies}>
+            <ChevronsRight className="size-5" aria-hidden="true" />
+          </BoardButton>
+          <BoardButton
+            label="Flip board"
+            onClick={() => setOrientation((value) => (value === 'white' ? 'black' : 'white'))}
+          >
+            <FlipHorizontal2 className="size-5" aria-hidden="true" />
+          </BoardButton>
+          <div role="group" aria-label="Board colors" className="ml-auto hidden items-center gap-1 sm:flex">
+            {BOARD_THEMES.map((option) => (
+              <button
+                key={option.id}
+                type="button"
+                aria-label={`${option.label} board`}
+                aria-pressed={option.id === theme.id}
+                title={option.label}
+                onClick={() => {
+                  setTheme(option)
+                  storeBoardTheme(option)
+                }}
+                className={cn(
+                  'size-7 rounded-full border-2 transition-transform hover:scale-110 focus-visible:ring-2 focus-visible:ring-brass/60 focus-visible:outline-none',
+                  option.id === theme.id ? 'border-brass' : 'border-border',
+                )}
+                style={{ background: `linear-gradient(135deg, ${option.light} 50%, ${option.dark} 50%)` }}
+              />
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <div className="flex min-w-0 flex-col gap-4">
+        <CoachCard classification={badge} note={note} evaluation={evaluation}>
+          {mode.kind === 'game' ? (
+            <>
+              {currentPly === 0 ? (
+                <button type="button" className={PRIMARY_ACTION} onClick={startReview}>
+                  Start review
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className={PRIMARY_ACTION}
+                  onClick={() => goTo(currentPly + 1)}
+                  disabled={currentPly === totalPlies}
+                >
+                  Next
+                </button>
+              )}
+              {canImprove ? (
+                <>
+                  <button type="button" className={ACTION} onClick={() => { setPlaying(false); setMode({ kind: 'line', step: 1 }) }}>
+                    Show best line
+                  </button>
+                  <button
+                    type="button"
+                    className={ACTION}
+                    onClick={() => {
+                      setPlaying(false)
+                      setMode({ kind: 'retry', outcome: 'waiting', hint: false, solvedWith: null })
+                    }}
+                  >
+                    Retry
+                  </button>
+                </>
+              ) : null}
+              {nextKey ? (
+                <button
+                  type="button"
+                  className={ACTION}
+                  onClick={() => {
+                    setTab('moves')
+                    goTo(nextKey.ply)
+                  }}
+                  title={formatMoveLabel(nextKey)}
+                >
+                  Next key moment
+                </button>
+              ) : null}
+            </>
+          ) : mode.kind === 'line' ? (
+            <>
+              <button
+                type="button"
+                className={ACTION}
+                disabled={mode.step <= 1}
+                onClick={() => setMode({ kind: 'line', step: mode.step - 1 })}
+              >
+                Back
+              </button>
+              <button
+                type="button"
+                className={PRIMARY_ACTION}
+                disabled={mode.step >= line.length}
+                onClick={() => setMode({ kind: 'line', step: mode.step + 1 })}
+              >
+                Next in line
+              </button>
+              <button type="button" className={ACTION} onClick={() => setMode(GAME)}>
+                Return to game
+              </button>
+            </>
+          ) : (
+            <>
+              {mode.outcome !== 'solved' ? (
+                <button type="button" className={ACTION} disabled={mode.hint} onClick={() => setMode({ ...mode, hint: true })}>
+                  Hint
+                </button>
+              ) : null}
+              <button
+                type="button"
+                className={mode.outcome === 'solved' ? PRIMARY_ACTION : ACTION}
+                onClick={() => (mode.outcome === 'solved' ? goTo(currentPly + 1) : setMode(GAME))}
+              >
+                {mode.outcome === 'solved' ? 'Continue' : 'Return to game'}
+              </button>
+            </>
+          )}
+        </CoachCard>
+
+        <EvalGraph
+          positions={analysis.positions}
+          moves={analysis.moves}
+          currentPly={currentPly}
+          onSelectPly={goTo}
+        />
+
+        <div className="rounded-xl border border-border bg-surface">
+          <div role="tablist" aria-label="Review details" className="grid grid-cols-2 border-b border-border/70 p-1">
+            {(['report', 'moves'] as const).map((key) => (
+              <button
+                key={key}
+                id={`tab-${key}`}
+                type="button"
+                role="tab"
+                aria-selected={tab === key}
+                aria-controls="review-tabpanel"
+                onClick={() => setTab(key)}
+                className={cn(
+                  'min-h-10 rounded-lg text-sm font-semibold transition-colors focus-visible:ring-2 focus-visible:ring-brass/60 focus-visible:outline-none',
+                  tab === key ? 'bg-surface-2 text-foreground' : 'text-muted-foreground hover:text-foreground',
+                )}
+              >
+                {key === 'report' ? 'Report' : 'Moves'}
+              </button>
+            ))}
+          </div>
+          <div id="review-tabpanel" role="tabpanel" aria-labelledby={`tab-${tab}`}>
+            {tab === 'report' ? (
+              <ReportPanel model={model} analysis={analysis} onPresetChange={onPresetChange} onFind={findMove} />
+            ) : (
+              <MoveList
+                moves={analysis.moves}
+                positions={analysis.positions}
+                currentPly={currentPly}
+                onSelectPly={goTo}
+              />
+            )}
+          </div>
         </div>
       </div>
     </div>
