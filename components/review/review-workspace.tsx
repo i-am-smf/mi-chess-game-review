@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
+import { ArrowLeft, RotateCw } from 'lucide-react'
+
 import { AirplaneIcon } from '@/components/ui/airplane'
 import { StockfishEngine } from '@/lib/engine'
 import { INVALID_LINK_MESSAGE, parseGameLink } from '@/lib/game-link'
@@ -132,7 +134,7 @@ export function ReviewWorkspace({ initialUrl }: { initialUrl: string }) {
       href="/"
       className="mb-6 inline-flex min-h-11 items-center gap-1.5 rounded-sm text-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-brass/60 focus-visible:outline-none"
     >
-      <AirplaneIcon className="size-3.5" aria-hidden="true" />
+      <ArrowLeft className="size-3.5" aria-hidden="true" />
       Review another game
     </Link>
   )
@@ -154,7 +156,7 @@ export function ReviewWorkspace({ initialUrl }: { initialUrl: string }) {
                 onClick={() => setFetchAttempt((value) => value + 1)}
                 className="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-brass px-3.5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-brass/90 focus-visible:ring-2 focus-visible:ring-brass focus-visible:ring-offset-2 focus-visible:ring-offset-surface focus-visible:outline-none"
               >
-                <AirplaneIcon className="size-3.5" aria-hidden="true" />
+                <RotateCw className="size-3.5" aria-hidden="true" />
                 Try again
               </button>
               <Link

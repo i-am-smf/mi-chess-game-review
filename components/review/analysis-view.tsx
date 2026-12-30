@@ -1,9 +1,17 @@
 'use client'
 
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
+import {
+  ChevronLeft,
+  ChevronRight,
+  ChevronsLeft,
+  ChevronsRight,
+  FlipHorizontal2,
+  Pause,
+  Play,
+} from 'lucide-react'
 import { Chessboard } from 'react-chessboard'
 
-import { AirplaneIcon } from '@/components/ui/airplane'
 import type { GameModel } from '@/lib/game-model'
 import {
   formatEval,
@@ -283,35 +291,39 @@ export function AnalysisView({ model, analysis, onPresetChange }: AnalysisViewPr
                 onClick={() => stopAndSelect(0)}
                 disabled={safePly === 0}
               >
-                <AirplaneIcon className="size-4" aria-hidden="true" />
+                <ChevronsLeft className="size-4" aria-hidden="true" />
               </BoardButton>
               <BoardButton
                 label="Previous move"
                 onClick={() => stopAndSelect(Math.max(0, safePly - 1))}
                 disabled={safePly === 0}
               >
-                <AirplaneIcon className="size-4" aria-hidden="true" />
+                <ChevronLeft className="size-4" aria-hidden="true" />
               </BoardButton>
               <BoardButton
                 label={playing ? 'Pause replay' : 'Play replay'}
                 onClick={togglePlay}
                 active={playing}
               >
-                <AirplaneIcon className="size-4" aria-hidden="true" />
+                {playing ? (
+                  <Pause className="size-4" aria-hidden="true" />
+                ) : (
+                  <Play className="size-4" aria-hidden="true" />
+                )}
               </BoardButton>
               <BoardButton
                 label="Next move"
                 onClick={() => stopAndSelect(Math.min(totalPlies, safePly + 1))}
                 disabled={safePly === totalPlies}
               >
-                <AirplaneIcon className="size-4" aria-hidden="true" />
+                <ChevronRight className="size-4" aria-hidden="true" />
               </BoardButton>
               <BoardButton
                 label="End of game"
                 onClick={() => stopAndSelect(totalPlies)}
                 disabled={safePly === totalPlies}
               >
-                <AirplaneIcon className="size-4" aria-hidden="true" />
+                <ChevronsRight className="size-4" aria-hidden="true" />
               </BoardButton>
 
               <div className="ml-auto flex items-center gap-2">
@@ -324,7 +336,7 @@ export function AnalysisView({ model, analysis, onPresetChange }: AnalysisViewPr
                     setOrientation((value) => (value === 'white' ? 'black' : 'white'))
                   }
                 >
-                  <AirplaneIcon className="size-4" aria-hidden="true" />
+                  <FlipHorizontal2 className="size-4" aria-hidden="true" />
                 </BoardButton>
               </div>
             </div>

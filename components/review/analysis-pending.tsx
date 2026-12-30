@@ -1,6 +1,8 @@
 'use client'
 
 import { Chessboard } from 'react-chessboard'
+import { RotateCw } from 'lucide-react'
+
 import { AirplaneIcon } from '@/components/ui/airplane'
 import type { GameModel } from '@/lib/game-model'
 import { ANALYSIS_PRESETS, type AnalysisPresetKey } from '@/lib/review'
@@ -116,7 +118,7 @@ export function AnalysisPending({
               </p>
               <div className="mt-4 flex flex-wrap items-center gap-3">
                 <button type="button" onClick={onRetry} className={PRIMARY_BUTTON}>
-                  <AirplaneIcon className="size-3.5" aria-hidden="true" />
+                  <RotateCw className="size-3.5" aria-hidden="true" />
                   Try again
                 </button>
                 <PresetSwitcher value={presetKey} onChange={onPresetChange} />
