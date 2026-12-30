@@ -11,7 +11,7 @@ const STEPS = [
   },
   {
     title: 'Stockfish takes the seat',
-    body: 'Every position is searched on your device by Stockfish 17.1. Every move gets a grade, from brilliant to blunder.',
+    body: 'Every position is searched on your device by Stockfish 19. Every move gets a grade, from brilliant to blunder.',
   },
   {
     title: 'Walk through it',
@@ -65,7 +65,7 @@ export default function Page() {
               </h1>
               <p className="mt-5 max-w-xl text-lg leading-relaxed text-pretty text-muted-foreground">
                 Drop in a game link or the moves. Mi-Chess Review runs every one through
-                Stockfish 17.1 and walks you through the brilliant moves, the blunders, and
+                Stockfish 19 and walks you through the brilliant moves, the blunders, and
                 what you should have played.
               </p>
               <div className="mt-8 max-w-xl">
@@ -86,7 +86,7 @@ export default function Page() {
               </div>
               <figcaption className="mt-3 flex items-center justify-between gap-4 text-[11px] font-medium tracking-[0.18em] text-muted-foreground uppercase">
                 <span>Fig. 01 — Every move, second-guessed</span>
-                <span className="text-brass">Stockfish 17.1</span>
+                <span className="text-brass">Stockfish 19</span>
               </figcaption>
             </figure>
           </div>
@@ -189,7 +189,7 @@ export default function Page() {
               rel="noreferrer"
               className="rounded-sm text-foreground/80 underline decoration-border underline-offset-4 transition-colors hover:decoration-brass focus-visible:ring-2 focus-visible:ring-brass/60 focus-visible:outline-none"
             >
-              Stockfish 17.1
+              Stockfish 19
             </a>{' '}
             (GPLv3), compiled to WebAssembly.
           </p>

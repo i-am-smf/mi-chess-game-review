@@ -7,7 +7,7 @@ Live site: https://mi-chess-game-review.vercel.app
 ## How it works
 
 1. For a link, the server fetches the game (`app/api/game`, `lib/chesscom.ts`, `lib/lichess.ts`). Pasted moves are read in the browser and never sent anywhere (`lib/game-input.ts`, `lib/pgn.ts`).
-2. Stockfish 17.1, compiled to WebAssembly, evaluates every position in up to three Web Workers in your browser (`lib/engine.ts`).
+2. Stockfish 19, compiled to WebAssembly, evaluates every position in up to three Web Workers in your browser (`lib/engine.ts`).
 3. Each move is graded by how much winning chance it gave away, using Chess.com's published cutoffs, plus rules for brilliant, great, miss, tricky, book and forced moves (`lib/review.ts`, `lib/tactics.ts`).
 4. The coach's notes are built from the engine's lines and the board (`lib/coach.ts`).
 

@@ -29,9 +29,9 @@ export type AnalysisPreset = {
 }
 
 export const ANALYSIS_PRESETS: Record<AnalysisPresetKey, AnalysisPreset> = {
-  quick: { label: 'Quick', depth: 14, movetime: 300, blurb: 'Depth 14 · fastest' },
-  balanced: { label: 'Balanced', depth: 18, movetime: 1200, blurb: 'Depth 18 · recommended' },
-  deep: { label: 'Deep', depth: 22, movetime: 3500, blurb: 'Depth 22 · slowest' },
+  quick: { label: 'Quick', depth: 12, movetime: 300, blurb: 'Depth 12 · fastest' },
+  balanced: { label: 'Balanced', depth: 16, movetime: 1200, blurb: 'Depth 16 · recommended' },
+  deep: { label: 'Deep', depth: 20, movetime: 3500, blurb: 'Depth 20 · slowest' },
 }
 
 export const PRESET_ORDER: AnalysisPresetKey[] = ['quick', 'balanced', 'deep']
@@ -316,12 +316,13 @@ const mean = (values: number[]) => values.reduce((sum, value) => sum + value, 0)
  * A player's accuracy, on Chess.com's scale. Chess.com keeps its formula
  * private; this curve was fitted to the accuracies it published for 12 games
  * between players rated 1000 to 3400. Checked on games left out of the fit, it
- * lands about 3 points away on average and up to 8 in the worst case.
+ * lands about 3 points away on average and up to 9 in the worst case. It is
+ * tied to the engine and the Balanced depth, so refit it when either changes.
  */
 export function gameAccuracy(winLosses: number[]): number | null {
   if (winLosses.length === 0) return null
   const kept = mean(winLosses.map((loss) => Math.exp(-0.08 * loss)))
-  return Math.round(clamp(172.6 * kept - 67.9, 5, 100) * 10) / 10
+  return Math.round(clamp(157.8 * kept - 53.8, 5, 100) * 10) / 10
 }
 
 // Typical accuracy at each level. Chess.com doesn't publish its own conversion.

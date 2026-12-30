@@ -203,7 +203,7 @@ describe('analyzeGame', () => {
     const { engine, evaluate } = scriptedEngine({ cp: 0 }, { cp: 0 })
     const onProgress = vi.fn()
     await analyzeGame(gameOf('e4'), [engine], { presetKey: 'deep', onProgress })
-    expect(evaluate).toHaveBeenCalledWith(expect.any(String), { depth: 22, movetime: 3500 })
+    expect(evaluate).toHaveBeenCalledWith(expect.any(String), { depth: 20, movetime: 3500 })
     expect(onProgress.mock.calls).toEqual([
       [{ done: 1, total: 2 }],
       [{ done: 2, total: 2 }],

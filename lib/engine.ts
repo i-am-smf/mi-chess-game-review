@@ -1,7 +1,7 @@
-// Drives the Stockfish 17.1 WebAssembly build (single-threaded, no
+// Drives the Stockfish 19 WebAssembly build (single-threaded, no
 // SharedArrayBuffer needed) that lives in /public/engine as a Web Worker.
 
-export const ENGINE_URL = '/engine/stockfish-17.1-lite-single-03e3232.js'
+export const ENGINE_URL = '/engine/stockfish-19-lite-single.js'
 
 export type EngineScore = {
   /** Centipawns, from the side to move's point of view. */
