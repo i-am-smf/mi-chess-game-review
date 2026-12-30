@@ -3,7 +3,7 @@
 import { useId, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { AirplaneIcon } from '@/components/ui/airplane'
-import { INVALID_LINK_MESSAGE, parseGameLink } from '@/lib/game-link'
+import { COMPUTER_GAME_MESSAGE, INVALID_LINK_MESSAGE, parseGameLink } from '@/lib/game-link'
 
 export const SAMPLE_GAME_URL = 'https://www.chess.com/game/live/143794187486'
 
@@ -16,8 +16,13 @@ export function LinkForm({ autoFocus = false }: { autoFocus?: boolean }) {
   const [isPending, startTransition] = useTransition()
 
   const go = (raw: string) => {
-    if (!parseGameLink(raw)) {
+    const link = parseGameLink(raw)
+    if (!link) {
       setError(INVALID_LINK_MESSAGE)
+      return
+    }
+    if (link.kind === 'computer') {
+      setError(COMPUTER_GAME_MESSAGE)
       return
     }
     setError(null)

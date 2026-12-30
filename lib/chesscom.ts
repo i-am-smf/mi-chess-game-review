@@ -1,5 +1,6 @@
 import { Chess, type Square } from 'chess.js'
 
+import { COMPUTER_GAME_MESSAGE } from './game-link'
 import type { GameErrorCode, GameKind, GamePayload, ParsedGameLink } from './game-types'
 import { decodeTcn } from './tcn'
 
@@ -56,10 +57,11 @@ type CallbackOutcome =
   | { status: 'unavailable' }
 
 function candidateKinds(kind: GameKind): GameKind[] {
-  // Computer games don't expose their own callback; live/daily cover the rest.
   if (kind === 'live') return ['live', 'daily']
   if (kind === 'daily') return ['daily', 'live']
-  return ['live', 'daily']
+  // A computer game's number can belong to an unrelated live or daily game, so
+  // it must never be looked up there.
+  throw new ChessComError('unsupported_game', COMPUTER_GAME_MESSAGE, 422)
 }
 
 async function requestGame(kind: GameKind, id: string): Promise<CallbackOutcome> {
