@@ -1,8 +1,7 @@
 'use client'
 
 import { Chessboard } from 'react-chessboard'
-import { LoaderCircle, RotateCw, TriangleAlert } from 'lucide-react'
-
+import { AirplaneIcon } from '@/components/ui/airplane'
 import type { GameModel } from '@/lib/game-model'
 import { ANALYSIS_PRESETS, type AnalysisPresetKey } from '@/lib/review'
 
@@ -24,9 +23,9 @@ type AnalysisPendingProps = {
 }
 
 const PRIMARY_BUTTON =
-  'inline-flex h-9 items-center gap-1.5 rounded-lg bg-brass px-3.5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-brass/90 focus-visible:ring-2 focus-visible:ring-brass focus-visible:ring-offset-2 focus-visible:ring-offset-surface focus-visible:outline-none'
+  'inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-brass px-3.5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-brass/90 focus-visible:ring-2 focus-visible:ring-brass focus-visible:ring-offset-2 focus-visible:ring-offset-surface focus-visible:outline-none'
 const OUTLINE_BUTTON =
-  'inline-flex h-9 items-center gap-1.5 rounded-lg border border-border bg-surface px-3.5 text-sm font-medium text-foreground/90 transition-colors hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-brass/60 focus-visible:outline-none'
+  'inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-border bg-surface px-3.5 text-sm font-medium text-foreground/90 transition-colors hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-brass/60 focus-visible:outline-none'
 
 export function AnalysisPending({
   model,
@@ -55,7 +54,7 @@ export function AnalysisPending({
           {status === 'analyzing' ? (
             <>
               <div className="flex items-center gap-2.5">
-                <LoaderCircle className="size-4 animate-spin text-brass" aria-hidden="true" />
+                <AirplaneIcon className="size-4 animate-spin text-brass" aria-hidden="true" />
                 <h2 className="font-display text-base font-semibold">Stockfish is reading the game</h2>
               </div>
               <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
@@ -108,7 +107,7 @@ export function AnalysisPending({
           ) : (
             <>
               <div className="flex items-center gap-2.5">
-                <TriangleAlert className="size-4 text-mistake" aria-hidden="true" />
+                <AirplaneIcon className="size-4 text-mistake" aria-hidden="true" />
                 <h2 className="font-display text-base font-semibold">The engine stopped short</h2>
               </div>
               <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
@@ -117,7 +116,7 @@ export function AnalysisPending({
               </p>
               <div className="mt-4 flex flex-wrap items-center gap-3">
                 <button type="button" onClick={onRetry} className={PRIMARY_BUTTON}>
-                  <RotateCw className="size-3.5" aria-hidden="true" />
+                  <AirplaneIcon className="size-3.5" aria-hidden="true" />
                   Try again
                 </button>
                 <PresetSwitcher value={presetKey} onChange={onPresetChange} />

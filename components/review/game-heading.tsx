@@ -1,8 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { Check, Copy, ExternalLink } from 'lucide-react'
-
+import { AirplaneIcon } from '@/components/ui/airplane'
 import type { GameModel } from '@/lib/game-model'
 import { cn } from '@/lib/utils'
 
@@ -62,27 +61,26 @@ export function GameHeading({ model }: { model: GameModel }) {
           </ul>
         </div>
 
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:shrink-0">
           <button
             type="button"
             onClick={copyPgn}
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border bg-surface px-3 text-sm font-medium text-foreground/90 transition-colors hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-brass/60 focus-visible:outline-none"
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-border bg-surface px-3 text-sm font-medium text-foreground/90 transition-colors hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-brass/60 focus-visible:outline-none"
           >
-            {copied ? (
-              <Check className="size-3.5 text-best" aria-hidden="true" />
-            ) : (
-              <Copy className="size-3.5" aria-hidden="true" />
-            )}
+            <AirplaneIcon
+              className={copied ? 'size-3.5 text-best' : 'size-3.5'}
+              aria-hidden="true"
+            />
             {copied ? 'PGN copied' : 'Copy PGN'}
           </button>
           <a
             href={payload.url}
             target="_blank"
             rel="noreferrer"
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border bg-surface px-3 text-sm font-medium text-foreground/90 transition-colors hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-brass/60 focus-visible:outline-none"
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-border bg-surface px-3 text-sm font-medium text-foreground/90 transition-colors hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-brass/60 focus-visible:outline-none"
           >
             Chess.com
-            <ExternalLink className="size-3.5" aria-hidden="true" />
+            <AirplaneIcon className="size-3.5" aria-hidden="true" />
             <span className="sr-only">(opens in a new tab)</span>
           </a>
         </div>

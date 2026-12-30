@@ -1,8 +1,8 @@
 import Image from 'next/image'
-import { Cpu, Gauge, Lightbulb, Search, ShieldCheck, TrendingUp } from 'lucide-react'
 
 import { LinkForm } from '@/components/link-form'
 import { SiteHeader } from '@/components/site-header'
+import { AirplaneIcon } from '@/components/ui/airplane'
 
 const STEPS = [
   {
@@ -21,32 +21,26 @@ const STEPS = [
 
 const FEATURES = [
   {
-    icon: Search,
     title: 'Move-by-move verdicts',
     body: 'Best, excellent, good, inaccuracy, mistake, blunder — every move in the game gets a label.',
   },
   {
-    icon: Gauge,
     title: 'Accuracy scores',
     body: 'One number per player, built from how much winning chance each move gave away.',
   },
   {
-    icon: TrendingUp,
     title: 'Evaluation graph',
-    body: 'See where the game turned at a glance. Click any point on the line to jump to that position.',
+    body: 'See where the game turned at a glance. Tap any point on the line to jump to that position.',
   },
   {
-    icon: Lightbulb,
     title: 'Best-move hints',
     body: 'After a slip, the board shows what Stockfish preferred — as an arrow and in notation.',
   },
   {
-    icon: Cpu,
     title: 'No server queue',
     body: 'The engine runs in a Web Worker in your browser. Pick Quick, Balanced or Deep analysis.',
   },
   {
-    icon: ShieldCheck,
     title: 'No account, no upload',
     body: 'We only fetch the public game you paste. Nothing to sign up for, nothing to store.',
   },
@@ -70,7 +64,7 @@ export default function Page() {
                 See where the game turned.
               </h1>
               <p className="mt-5 max-w-xl text-lg leading-relaxed text-pretty text-muted-foreground">
-                Postmortem pulls any public Chess.com game and runs every move through
+                Mi-Chess Review pulls any public Chess.com game and runs every move through
                 Stockfish 17.1 — accuracy scores, a blunder map, and the move you should
                 have played.
               </p>
@@ -150,9 +144,9 @@ export default function Page() {
             </div>
 
             <ul className="mt-10 grid gap-x-10 gap-y-8 sm:grid-cols-2 lg:grid-cols-3">
-              {FEATURES.map(({ icon: Icon, title, body }) => (
+              {FEATURES.map(({ title, body }) => (
                 <li key={title} className="border-t border-border pt-5">
-                  <Icon className="size-5 text-brass" aria-hidden="true" />
+                  <AirplaneIcon className="size-5 text-brass" aria-hidden="true" />
                   <h3 className="mt-3 font-display text-base font-semibold">{title}</h3>
                   <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">{body}</p>
                 </li>
@@ -186,7 +180,7 @@ export default function Page() {
 
       <footer className="border-t border-border/70">
         <div className="mx-auto flex w-full max-w-6xl flex-col gap-2 px-4 py-8 text-sm text-muted-foreground sm:flex-row sm:items-center sm:justify-between sm:px-6">
-          <p>Postmortem is an independent project, not affiliated with Chess.com.</p>
+          <p>Mi-Chess Review is an independent project, not affiliated with Chess.com.</p>
           <p>
             Engine:{' '}
             <a

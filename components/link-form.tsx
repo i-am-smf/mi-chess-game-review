@@ -2,8 +2,7 @@
 
 import { useId, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
-import { ArrowRight, Link2, LoaderCircle } from 'lucide-react'
-
+import { AirplaneIcon } from '@/components/ui/airplane'
 import { INVALID_LINK_MESSAGE, parseGameLink } from '@/lib/game-link'
 
 export const SAMPLE_GAME_URL = 'https://www.chess.com/game/live/143794187486'
@@ -41,7 +40,7 @@ export function LinkForm({ autoFocus = false }: { autoFocus?: boolean }) {
       </label>
       <div className="flex flex-col gap-2.5 sm:flex-row">
         <div className="relative min-w-0 flex-1">
-          <Link2
+          <AirplaneIcon
             className="pointer-events-none absolute top-1/2 left-4 size-[18px] -translate-y-1/2 text-muted-foreground"
             aria-hidden="true"
           />
@@ -70,10 +69,10 @@ export function LinkForm({ autoFocus = false }: { autoFocus?: boolean }) {
           className="inline-flex h-14 shrink-0 items-center justify-center gap-2 rounded-xl bg-brass px-6 font-display text-base font-semibold text-primary-foreground transition-colors hover:bg-brass/90 focus-visible:ring-2 focus-visible:ring-brass focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none disabled:opacity-70"
         >
           {isPending ? (
-            <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
+            <AirplaneIcon className="size-4 animate-spin" aria-hidden="true" />
           ) : null}
           {isPending ? 'Opening…' : 'Review game'}
-          {!isPending && <ArrowRight className="size-4" aria-hidden="true" />}
+          {!isPending && <AirplaneIcon className="size-4" aria-hidden="true" />}
         </button>
       </div>
 
@@ -92,7 +91,7 @@ export function LinkForm({ autoFocus = false }: { autoFocus?: boolean }) {
               setValue(SAMPLE_GAME_URL)
               go(SAMPLE_GAME_URL)
             }}
-            className="rounded-sm font-medium text-brass underline decoration-brass/40 underline-offset-4 transition-colors hover:decoration-brass focus-visible:ring-2 focus-visible:ring-brass/60 focus-visible:outline-none"
+            className="inline-flex min-h-11 items-center rounded-sm font-medium text-brass underline decoration-brass/40 underline-offset-4 transition-colors hover:decoration-brass focus-visible:ring-2 focus-visible:ring-brass/60 focus-visible:outline-none"
           >
             Try a sample game
           </button>

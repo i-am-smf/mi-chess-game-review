@@ -1,5 +1,5 @@
 {
-  "name": "my-project",
+  "name": "mi-chess-game-review",
   "version": "0.1.0",
   "private": true,
   "packageManager": "pnpm@12.3.4",
@@ -14,7 +14,7 @@
     "chess.js": "^1.4.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
-    "lucide-react": "^1.16.0",
+    "motion": "^15.0.4",
     "next": "16.4.6",
     "react": "^19",
     "react-chessboard": "^5.12.4",

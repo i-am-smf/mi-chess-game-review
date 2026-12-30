@@ -2,8 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
-import { ArrowLeft, LoaderCircle, RotateCw, TriangleAlert } from 'lucide-react'
-
+import { AirplaneIcon } from '@/components/ui/airplane'
 import { StockfishEngine } from '@/lib/engine'
 import { INVALID_LINK_MESSAGE, parseGameLink } from '@/lib/game-link'
 import { buildGameModel, type GameModel } from '@/lib/game-model'
@@ -131,9 +130,9 @@ export function ReviewWorkspace({ initialUrl }: { initialUrl: string }) {
   const backLink = (
     <Link
       href="/"
-      className="mb-6 inline-flex items-center gap-1.5 rounded-sm text-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-brass/60 focus-visible:outline-none"
+      className="mb-6 inline-flex min-h-11 items-center gap-1.5 rounded-sm text-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-brass/60 focus-visible:outline-none"
     >
-      <ArrowLeft className="size-3.5" aria-hidden="true" />
+      <AirplaneIcon className="size-3.5" aria-hidden="true" />
       Review another game
     </Link>
   )
@@ -144,7 +143,7 @@ export function ReviewWorkspace({ initialUrl }: { initialUrl: string }) {
         <div className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 lg:py-10">
           {backLink}
           <div className="mx-auto max-w-xl rounded-2xl border border-border bg-surface p-6 sm:p-8">
-            <TriangleAlert className="size-6 text-mistake" aria-hidden="true" />
+            <AirplaneIcon className="size-6 text-mistake" aria-hidden="true" />
             <h1 className="mt-3 font-display text-2xl font-semibold tracking-tight">
               We couldn’t load that game
             </h1>
@@ -153,14 +152,14 @@ export function ReviewWorkspace({ initialUrl }: { initialUrl: string }) {
               <button
                 type="button"
                 onClick={() => setFetchAttempt((value) => value + 1)}
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-brass px-3.5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-brass/90 focus-visible:ring-2 focus-visible:ring-brass focus-visible:ring-offset-2 focus-visible:ring-offset-surface focus-visible:outline-none"
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-brass px-3.5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-brass/90 focus-visible:ring-2 focus-visible:ring-brass focus-visible:ring-offset-2 focus-visible:ring-offset-surface focus-visible:outline-none"
               >
-                <RotateCw className="size-3.5" aria-hidden="true" />
+                <AirplaneIcon className="size-3.5" aria-hidden="true" />
                 Try again
               </button>
               <Link
                 href="/"
-                className="inline-flex h-9 items-center rounded-lg border border-border bg-surface px-3.5 text-sm font-medium text-foreground/90 transition-colors hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-brass/60 focus-visible:outline-none"
+                className="inline-flex min-h-11 items-center rounded-lg border border-border bg-surface px-3.5 text-sm font-medium text-foreground/90 transition-colors hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-brass/60 focus-visible:outline-none"
               >
                 Paste another link
               </Link>
@@ -174,7 +173,7 @@ export function ReviewWorkspace({ initialUrl }: { initialUrl: string }) {
       <div className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 lg:py-10">
         {backLink}
         <div className="mx-auto flex max-w-md flex-col items-center rounded-2xl border border-border bg-surface px-6 py-12 text-center">
-          <LoaderCircle className="size-6 animate-spin text-brass" aria-hidden="true" />
+          <AirplaneIcon className="size-6 animate-spin text-brass" aria-hidden="true" />
           <h1 className="mt-4 font-display text-xl font-semibold tracking-tight">
             Pulling the game from Chess.com
           </h1>

@@ -2,16 +2,8 @@
 
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { Chessboard } from 'react-chessboard'
-import {
-  ChevronLeft,
-  ChevronRight,
-  ChevronsLeft,
-  ChevronsRight,
-  FlipVertical2,
-  Pause,
-  Play,
-} from 'lucide-react'
 
+import { AirplaneIcon } from '@/components/ui/airplane'
 import type { GameModel } from '@/lib/game-model'
 import {
   formatEval,
@@ -76,7 +68,7 @@ function BoardButton({
       onClick={onClick}
       disabled={disabled}
       className={cn(
-        'inline-flex size-9 items-center justify-center rounded-lg border transition-colors focus-visible:ring-2 focus-visible:ring-brass/60 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-35',
+        'inline-flex size-11 items-center justify-center rounded-lg border transition-colors focus-visible:ring-2 focus-visible:ring-brass/60 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-35',
         active
           ? 'border-brass/40 bg-brass/15 text-brass hover:bg-brass/25'
           : 'border-border bg-surface text-foreground/85 hover:bg-surface-2 hover:text-foreground',
@@ -136,7 +128,6 @@ export function AnalysisView({ model, analysis, onPresetChange }: AnalysisViewPr
         (target.tagName === 'INPUT' ||
           target.tagName === 'TEXTAREA' ||
           target.tagName === 'SELECT' ||
-          target.tagName === 'BUTTON' ||
           target.isContentEditable)
       ) {
         return
@@ -256,7 +247,7 @@ export function AnalysisView({ model, analysis, onPresetChange }: AnalysisViewPr
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(360px,430px)] lg:items-start">
       <section aria-label="Game board and playback" className="mx-auto w-full max-w-[620px] lg:mx-0">
         <div className="flex gap-3">
-          <EvalBar ev={position.eval} orientation={orientation} className="my-9" />
+          <EvalBar ev={position.eval} orientation={orientation} className="my-11" />
 
           <div className="min-w-0 flex-1">
             <PlayerStrip
@@ -289,39 +280,35 @@ export function AnalysisView({ model, analysis, onPresetChange }: AnalysisViewPr
                 onClick={() => stopAndSelect(0)}
                 disabled={safePly === 0}
               >
-                <ChevronsLeft className="size-4" aria-hidden="true" />
+                <AirplaneIcon className="size-4" aria-hidden="true" />
               </BoardButton>
               <BoardButton
                 label="Previous move"
                 onClick={() => stopAndSelect(Math.max(0, safePly - 1))}
                 disabled={safePly === 0}
               >
-                <ChevronLeft className="size-4" aria-hidden="true" />
+                <AirplaneIcon className="size-4" aria-hidden="true" />
               </BoardButton>
               <BoardButton
                 label={playing ? 'Pause replay' : 'Play replay'}
                 onClick={togglePlay}
                 active={playing}
               >
-                {playing ? (
-                  <Pause className="size-4" aria-hidden="true" />
-                ) : (
-                  <Play className="size-4" aria-hidden="true" />
-                )}
+                <AirplaneIcon className="size-4" aria-hidden="true" />
               </BoardButton>
               <BoardButton
                 label="Next move"
                 onClick={() => stopAndSelect(Math.min(totalPlies, safePly + 1))}
                 disabled={safePly === totalPlies}
               >
-                <ChevronRight className="size-4" aria-hidden="true" />
+                <AirplaneIcon className="size-4" aria-hidden="true" />
               </BoardButton>
               <BoardButton
                 label="End of game"
                 onClick={() => stopAndSelect(totalPlies)}
                 disabled={safePly === totalPlies}
               >
-                <ChevronsRight className="size-4" aria-hidden="true" />
+                <AirplaneIcon className="size-4" aria-hidden="true" />
               </BoardButton>
 
               <div className="ml-auto flex items-center gap-2">
@@ -334,7 +321,7 @@ export function AnalysisView({ model, analysis, onPresetChange }: AnalysisViewPr
                     setOrientation((value) => (value === 'white' ? 'black' : 'white'))
                   }
                 >
-                  <FlipVertical2 className="size-4" aria-hidden="true" />
+                  <AirplaneIcon className="size-4" aria-hidden="true" />
                 </BoardButton>
               </div>
             </div>

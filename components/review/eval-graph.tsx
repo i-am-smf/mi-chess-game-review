@@ -56,6 +56,11 @@ export function EvalGraph({ positions, moves, currentPly, onSelectPly }: EvalGra
     onSelectPly(Math.round(ratio * maxPly))
   }
 
+  const handlePointerMove = (event: React.PointerEvent<SVGSVGElement>) => {
+    if (event.buttons === 0 && event.pointerType !== 'touch') return
+    handlePointer(event)
+  }
+
   return (
     <section
       aria-labelledby="evaluation-heading"
@@ -85,8 +90,9 @@ export function EvalGraph({ positions, moves, currentPly, onSelectPly }: EvalGra
           ref={svgRef}
           viewBox={`0 0 ${VIEW_W} ${VIEW_H}`}
           aria-hidden="true"
-          className="h-auto w-full cursor-pointer touch-pan-y select-none"
+          className="h-auto min-h-28 w-full cursor-pointer touch-none select-none"
           onPointerDown={handlePointer}
+          onPointerMove={handlePointerMove}
         >
           <line
             x1={PAD_X}
@@ -142,7 +148,7 @@ export function EvalGraph({ positions, moves, currentPly, onSelectPly }: EvalGra
         </p>
         <div className="mt-1 flex items-center justify-between px-1 text-[11px] text-muted-foreground">
           <span>Move 1</span>
-          <span>White better above the line · click to jump</span>
+          <span>White better above the line · tap to jump</span>
           <span>Move {Math.ceil(maxPly / 2)}</span>
         </div>
       </div>

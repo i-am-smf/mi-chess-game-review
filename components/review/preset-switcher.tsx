@@ -28,7 +28,7 @@ export function PresetSwitcher({ value, onChange, disabled = false }: PresetSwit
             disabled={disabled}
             onClick={() => onChange(key)}
             className={cn(
-              'rounded-md px-2.5 py-1 text-xs font-medium transition-colors focus-visible:ring-2 focus-visible:ring-brass/60 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50',
+              'min-h-11 rounded-md px-3 py-2 text-xs font-medium transition-colors focus-visible:ring-2 focus-visible:ring-brass/60 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50 sm:min-h-9 sm:px-2.5 sm:py-1',
               active
                 ? 'bg-brass text-primary-foreground'
                 : 'text-muted-foreground hover:text-foreground',

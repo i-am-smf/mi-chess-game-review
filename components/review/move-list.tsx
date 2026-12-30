@@ -108,7 +108,7 @@ function MoveCell({
       aria-current={active ? 'true' : undefined}
       onClick={() => onSelect(move.ply)}
       className={cn(
-        'relative flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-left text-sm transition-colors focus-visible:ring-2 focus-visible:ring-brass/60 focus-visible:outline-none',
+        'relative flex min-h-11 w-full items-center gap-1.5 rounded-md px-2 py-2 text-left text-sm transition-colors focus-visible:ring-2 focus-visible:ring-brass/60 focus-visible:outline-none',
         active
           ? 'bg-brass/15 text-foreground ring-1 ring-brass/40 ring-inset'
           : 'text-foreground/85 hover:bg-surface-2',

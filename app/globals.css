@@ -79,6 +79,13 @@
   }
   body {
     @apply bg-background font-sans text-foreground;
+    touch-action: manipulation;
+  }
+  button,
+  a,
+  input,
+  summary {
+    touch-action: manipulation;
   }
   ::selection {
     background: color-mix(in srgb, var(--brass) 35%, transparent);
