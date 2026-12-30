@@ -1,0 +1,93 @@
+@import 'tailwindcss';
+@import 'tw-animate-css';
+@import 'shadcn/tailwind.css';
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --font-sans: var(--font-geist), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-grotesk), var(--font-geist), ui-sans-serif, sans-serif;
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-card: var(--surface);
+  --color-card-foreground: var(--foreground);
+  --color-popover: var(--surface-2);
+  --color-popover-foreground: var(--foreground);
+  --color-primary: var(--brass);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--surface-2);
+  --color-secondary-foreground: var(--foreground);
+  --color-muted: var(--surface-2);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--surface-2);
+  --color-accent-foreground: var(--foreground);
+  --color-destructive: var(--blunder);
+  --color-border: var(--border);
+  --color-input: var(--border);
+  --color-ring: var(--brass);
+
+  --color-brass: var(--brass);
+  --color-board-light: var(--board-light);
+  --color-board-dark: var(--board-dark);
+  --color-best: var(--best);
+  --color-excellent: var(--excellent);
+  --color-good: var(--good);
+  --color-inaccuracy: var(--inaccuracy);
+  --color-mistake: var(--mistake);
+  --color-blunder: var(--blunder);
+
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+:root {
+  color-scheme: dark;
+  --background: #0f1210;
+  --foreground: #ece6d8;
+  --surface: #161a17;
+  --surface-2: #1f2420;
+  --muted-foreground: #9aa293;
+  --border: #2a312b;
+  --brass: #d9a54a;
+  --brass-light: #ecc27a;
+  --primary-foreground: #17130a;
+  --board-light: #f0d9b5;
+  --board-dark: #b58863;
+  --best: #8fc06d;
+  --excellent: #5eab8d;
+  --good: #9aa394;
+  --inaccuracy: #e3b84f;
+  --mistake: #e3863f;
+  --blunder: #dd5d49;
+  --radius: 0.75rem;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    @apply bg-background;
+  }
+  body {
+    @apply bg-background font-sans text-foreground;
+  }
+  ::selection {
+    background: color-mix(in srgb, var(--brass) 35%, transparent);
+  }
+}
+
+@layer utilities {
+  .scroll-slim {
+    scrollbar-width: thin;
+    scrollbar-color: var(--border) transparent;
+  }
+}

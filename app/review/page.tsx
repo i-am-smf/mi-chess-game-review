@@ -1,0 +1,28 @@
+import type { Metadata } from 'next'
+
+import { ReviewWorkspace } from '@/components/review/review-workspace'
+import { SiteHeader } from '@/components/site-header'
+
+export const metadata: Metadata = {
+  title: 'Game review',
+  description:
+    'A move-by-move Stockfish review of a Chess.com game: accuracy scores, blunder map and best moves.',
+}
+
+export default async function ReviewPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ url?: string | string[] }>
+}) {
+  const params = await searchParams
+  const url = typeof params.url === 'string' ? params.url.slice(0, 512) : ''
+
+  return (
+    <div className="flex min-h-dvh flex-col">
+      <SiteHeader />
+      <main className="flex-1">
+        <ReviewWorkspace initialUrl={url} />
+      </main>
+    </div>
+  )
+}
