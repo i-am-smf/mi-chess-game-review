@@ -3,7 +3,12 @@
   "version": "0.1.0",
   "private": true,
   "packageManager": "pnpm@12.3.4",
+  "engines": {
+    "node": ">=20",
+    "pnpm": ">=12"
+  },
   "scripts": {
+    "preinstall": "node scripts/ensure-pnpm.mjs",
     "dev": "next dev",
     "build": "next build",
     "start": "next start"

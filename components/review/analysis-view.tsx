@@ -244,12 +244,15 @@ export function AnalysisView({ model, analysis, onPresetChange }: AnalysisViewPr
   }
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(360px,430px)] lg:items-start">
-      <section aria-label="Game board and playback" className="mx-auto w-full max-w-[620px] lg:mx-0">
-        <div className="flex gap-3">
-          <EvalBar ev={position.eval} orientation={orientation} className="my-11" />
+    <div className="flex flex-col gap-6">
+      <SummaryPanel model={model} analysis={analysis} onPresetChange={onPresetChange} />
 
-          <div className="min-w-0 flex-1">
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(360px,430px)] lg:items-start">
+        <section aria-label="Game board and playback" className="mx-auto w-full max-w-[620px] lg:mx-0">
+          <div className="flex gap-3">
+            <EvalBar ev={position.eval} orientation={orientation} className="my-11" />
+
+            <div className="min-w-0 flex-1">
             <PlayerStrip
               color={topColor}
               name={topPlayer.name}
@@ -387,22 +390,22 @@ export function AnalysisView({ model, analysis, onPresetChange }: AnalysisViewPr
             </div>
           </div>
         </div>
-      </section>
+        </section>
 
-      <div className="flex min-w-0 flex-col gap-6">
-        <SummaryPanel model={model} analysis={analysis} onPresetChange={onPresetChange} />
-        <EvalGraph
-          positions={analysis.positions}
-          moves={analysis.moves}
-          currentPly={safePly}
-          onSelectPly={stopAndSelect}
-        />
-        <MoveList
-          moves={analysis.moves}
-          positions={analysis.positions}
-          currentPly={safePly}
-          onSelectPly={stopAndSelect}
-        />
+        <div className="flex min-w-0 flex-col gap-6">
+          <EvalGraph
+            positions={analysis.positions}
+            moves={analysis.moves}
+            currentPly={safePly}
+            onSelectPly={stopAndSelect}
+          />
+          <MoveList
+            moves={analysis.moves}
+            positions={analysis.positions}
+            currentPly={safePly}
+            onSelectPly={stopAndSelect}
+          />
+        </div>
       </div>
     </div>
   )
