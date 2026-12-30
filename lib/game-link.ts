@@ -6,6 +6,9 @@ const GAME_ID_PATTERN = /^\d{1,20}$/
 export const INVALID_LINK_MESSAGE =
   'That doesn’t look like a Chess.com game link. Paste one like chess.com/game/live/123456789.'
 
+export const COMPUTER_GAME_MESSAGE =
+  'Games against the computer can’t be reviewed yet. Paste a link to a live or daily game instead.'
+
 function toKind(value: string | undefined): GameKind | null {
   return value && LINK_KINDS.includes(value as GameKind) ? (value as GameKind) : null
 }
