@@ -96,8 +96,8 @@ export function AnalysisPending({
             <>
               <h2 className="font-display text-base font-semibold">Review paused</h2>
               <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
-                The engine stops while paused. Resume to run the review again from the first
-                position — or pick a different depth first.
+                {progress.done} of {progress.total} positions are done and kept. Resume to carry on
+                from there — or pick a different depth to start over.
               </p>
               <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
                 <PresetSwitcher value={presetKey} onChange={onPresetChange} />

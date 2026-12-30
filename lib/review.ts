@@ -206,6 +206,8 @@ export type AnalyzeOptions = {
   presetKey: AnalysisPresetKey
   onProgress?: (progress: AnalysisProgress) => void
   shouldAbort?: () => boolean
+  /** Awaited between positions, so a pause holds the run with its finished results intact. */
+  waitWhilePaused?: () => Promise<void>
 }
 
 export async function analyzeGame(
@@ -220,6 +222,7 @@ export async function analyzeGame(
   let done = 0
 
   for (let index = 0; index < total; index += 1) {
+    await options.waitWhilePaused?.()
     if (options.shouldAbort?.()) throw new Error('Analysis aborted')
 
     const fen = model.fens[index]
@@ -238,6 +241,10 @@ export async function analyzeGame(
     done += 1
     options.onProgress?.({ done, total, cached: false })
   }
+
+  // A pause during the last search should hold the finished review back too.
+  await options.waitWhilePaused?.()
+  if (options.shouldAbort?.()) throw new Error('Analysis aborted')
 
   const whiteCounts = emptyCounts()
   const blackCounts = emptyCounts()

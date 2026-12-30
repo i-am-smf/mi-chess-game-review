@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { ArrowLeft, RotateCw } from 'lucide-react'
 
@@ -9,6 +9,7 @@ import { StockfishEngine } from '@/lib/engine'
 import { INVALID_LINK_MESSAGE, parseGameLink } from '@/lib/game-link'
 import { buildGameModel, type GameModel } from '@/lib/game-model'
 import type { GamePayload } from '@/lib/game-types'
+import { PauseGate } from '@/lib/pause-gate'
 import { analyzeGame, type AnalysisPresetKey, type GameAnalysis } from '@/lib/review'
 
 import { AnalysisPending, type PendingStatus } from './analysis-pending'
@@ -29,6 +30,7 @@ export function ReviewWorkspace({ initialUrl }: { initialUrl: string }) {
   const [progress, setProgress] = useState({ done: 0, total: 0 })
   const [engineError, setEngineError] = useState<string | null>(null)
   const [runAttempt, setRunAttempt] = useState(0)
+  const pauseGateRef = useRef<PauseGate | null>(null)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -85,9 +87,13 @@ export function ReviewWorkspace({ initialUrl }: { initialUrl: string }) {
   }, [initialUrl, fetchAttempt])
 
   useEffect(() => {
-    if (status !== 'analyzing' || !model) return
+    if (!model) return
     let cancelled = false
     const engine = new StockfishEngine()
+    // Pausing holds this run between positions instead of ending it. Keeping the same
+    // engine alive also keeps its hash table, which later evaluations depend on.
+    const pauseGate = new PauseGate()
+    pauseGateRef.current = pauseGate
 
     setEngineError(null)
     setProgress({ done: 0, total: model.moves.length + 1 })
@@ -95,6 +101,7 @@ export function ReviewWorkspace({ initialUrl }: { initialUrl: string }) {
     analyzeGame(model, engine, {
       presetKey,
       shouldAbort: () => cancelled,
+      waitWhilePaused: () => pauseGate.wait(),
       onProgress: (next) => {
         if (!cancelled) setProgress({ done: next.done, total: next.total })
       },
@@ -117,9 +124,10 @@ export function ReviewWorkspace({ initialUrl }: { initialUrl: string }) {
 
     return () => {
       cancelled = true
+      pauseGate.resume()
       engine.dispose()
     }
-  }, [status, model, presetKey, runAttempt])
+  }, [model, presetKey, runAttempt])
 
   const handlePresetChange = (key: AnalysisPresetKey) => {
     if (key === presetKey || !model) return
@@ -206,8 +214,15 @@ export function ReviewWorkspace({ initialUrl }: { initialUrl: string }) {
           presetKey={presetKey}
           errorMessage={engineError}
           onPresetChange={handlePresetChange}
-          onCancel={() => setStatus('paused')}
-          onResume={() => setStatus('analyzing')}
+          onCancel={() => {
+            pauseGateRef.current?.pause()
+            // The run may have just ended with its result not drawn yet; keep that result.
+            setStatus((current) => (current === 'analyzing' ? 'paused' : current))
+          }}
+          onResume={() => {
+            pauseGateRef.current?.resume()
+            setStatus((current) => (current === 'paused' ? 'analyzing' : current))
+          }}
           onRetry={() => {
             setStatus('analyzing')
             setRunAttempt((value) => value + 1)
