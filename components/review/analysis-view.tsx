@@ -23,6 +23,7 @@ import {
   type GameAnalysis,
 } from '@/lib/review'
 import { playLine, playUci } from '@/lib/tactics'
+import { extendLine, type TriedLine } from '@/lib/tried-line'
 import { cn } from '@/lib/utils'
 
 import { CoachCard } from './coach-card'
@@ -31,7 +32,9 @@ import { EvalGraph } from './eval-graph'
 import { MoveList } from './move-list'
 import { PlayerStrip } from './player-strip'
 import { ReportPanel } from './report-panel'
-import { ReviewBoard } from './review-board'
+import { ReviewBoard, type PromotionPiece } from './review-board'
+import { TriedMoves } from './tried-moves'
+import { useTriedLine } from './use-tried-line'
 
 type AnalysisViewProps = {
   model: GameModel
@@ -39,11 +42,12 @@ type AnalysisViewProps = {
   onPresetChange: (key: AnalysisPresetKey) => void
 }
 
-/** What the board shows: the game, the engine's better line, or a second try at a move. */
+/** What the board shows: the game, the engine's better line, a second try at a move, or the reader's own moves. */
 type Mode =
   | { kind: 'game' }
   | { kind: 'line'; step: number }
   | { kind: 'retry'; outcome: 'waiting' | 'wrong' | 'solved'; hint: boolean; solvedWith: string | null }
+  | { kind: 'explore'; line: TriedLine }
 
 type Tab = 'report' | 'moves'
 
@@ -98,6 +102,10 @@ export function AnalysisView({ model, analysis, onPresetChange }: AnalysisViewPr
   // This only renders once a game has loaded in the browser, so storage is available.
   const [theme, setTheme] = useState(readBoardTheme)
 
+  const [promoting, setPromoting] = useState<{ fen: string; from: string; to: string } | null>(null)
+  const triedLine = mode.kind === 'explore' ? mode.line : null
+  const tried = useTriedLine(triedLine, model, analysis)
+
   const goTo = useCallback(
     (ply: number) => {
       setPlaying(false)
@@ -105,6 +113,16 @@ export function AnalysisView({ model, analysis, onPresetChange }: AnalysisViewPr
       setCurrentPly(Math.min(totalPlies, Math.max(0, ply)))
     },
     [totalPlies],
+  )
+
+  /** Moves through the line being tried, or through the game when there is none. */
+  const stepBy = useCallback(
+    (delta: 1 | -1) => {
+      if (!triedLine) return goTo(currentPly + delta)
+      const step = Math.min(triedLine.moves.length, Math.max(0, triedLine.step + delta))
+      setMode({ kind: 'explore', line: { ...triedLine, step } })
+    },
+    [triedLine, currentPly, goTo],
   )
 
   const togglePlay = useCallback(() => {
@@ -117,10 +135,14 @@ export function AnalysisView({ model, analysis, onPresetChange }: AnalysisViewPr
     const onKeyDown = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null
       if (target?.closest('input, textarea, select, [contenteditable="true"]')) return
+      // The board handles its own keys while a piece is being moved with the keyboard.
+      if (event.defaultPrevented) return
       if (event.metaKey || event.ctrlKey || event.altKey) return
 
-      if (event.key === 'ArrowLeft') goTo(currentPly - 1)
-      else if (event.key === 'ArrowRight') goTo(currentPly + 1)
+      if (event.key === 'ArrowLeft') stepBy(-1)
+      else if (event.key === 'ArrowRight') stepBy(1)
+      else if (event.key === 'Escape' && promoting) setPromoting(null)
+      else if (event.key === 'Escape' && triedLine) setMode(GAME)
       else if (event.key === 'Home') goTo(0)
       else if (event.key === 'End') goTo(totalPlies)
       // On a focused button, space already presses that button.
@@ -130,7 +152,7 @@ export function AnalysisView({ model, analysis, onPresetChange }: AnalysisViewPr
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [currentPly, totalPlies, goTo, togglePlay])
+  }, [totalPlies, goTo, stepBy, togglePlay, promoting, triedLine])
 
   useEffect(() => {
     if (!playing) return
@@ -181,6 +203,33 @@ export function AnalysisView({ model, analysis, onPresetChange }: AnalysisViewPr
     return false
   }
 
+  /** Plays the reader's own move from whatever the board shows. */
+  const playOwnMove = (from: string, to: string, promotion?: PromotionPiece): boolean => {
+    if (!promotion && playUci(fen, `${from}${to}q`)?.promotion) {
+      setPlaying(false)
+      setPromoting({ fen, from, to })
+      return false
+    }
+    const move = playUci(fen, `${from}${to}${promotion ?? ''}`)
+    if (!move) return false
+    if (mode.kind === 'game' && model.moves[currentPly]?.lan === move.lan) {
+      // That is what happened in the game, so carry on with the review.
+      goTo(currentPly + 1)
+      return true
+    }
+    let start: TriedLine
+    if (mode.kind === 'explore') start = mode.line
+    else if (mode.kind === 'game') start = { rootPly: currentPly, moves: [], step: 0 }
+    else {
+      const solved = mode.kind === 'retry' && before ? playUci(before.fen, mode.solvedWith) : null
+      const moves = mode.kind === 'line' ? line.slice(0, mode.step) : solved ? [solved] : []
+      start = { rootPly: currentPly - 1, moves, step: moves.length }
+    }
+    setPlaying(false)
+    setMode({ kind: 'explore', line: extendLine(start, move) })
+    return true
+  }
+
   let fen = model.fens[currentPly]
   let lastMove: { from: string; to: string; classification?: Classification } | null = review
   let arrow: { from: string; to: string } | null = null
@@ -188,7 +237,35 @@ export function AnalysisView({ model, analysis, onPresetChange }: AnalysisViewPr
   let badge: Classification | null = review?.classification ?? null
   let evaluation: string | undefined = formatEval(position.eval)
 
-  if (mode.kind === 'line' && before && review) {
+  let barEval = mode.kind === 'game' ? position.eval : (before ?? position).eval
+  let bestReply: string | null = null
+
+  if (triedLine) {
+    const { rootPly, moves, step } = triedLine
+    const move = step > 0 ? moves[step - 1] : null
+    const from = move ? move.before : model.fens[rootPly]
+    fen = move ? move.after : from
+    const shownBefore = tried.positionOf(from)
+    const shown = tried.positionOf(fen)
+    const triedReview = move ? (tried.reviews[step - 1] ?? null) : null
+    lastMove = move ? { from: move.from, to: move.to, classification: triedReview?.classification } : null
+    badge = triedReview?.classification ?? null
+    evaluation = shown && formatEval(shown.eval)
+    barEval = (shown ?? shownBefore ?? analysis.positions[rootPly]).eval
+    bestReply = shown?.bestMoveUci ?? null
+    if (!move) {
+      note = { title: 'Your line starts here', detail: 'Move a piece to try something else, or return to the game.' }
+    } else if (triedReview && shownBefore && shown) {
+      note = coachNote(triedReview, move, moves[step - 2] ?? model.moves[rootPly - 1] ?? null, shownBefore, shown)
+      if (RETRY_GRADES.has(triedReview.classification) && shownBefore.bestMoveUci) {
+        arrow = { from: shownBefore.bestMoveUci.slice(0, 2), to: shownBefore.bestMoveUci.slice(2, 4) }
+      }
+    } else if (tried.failed) {
+      note = { title: `You tried ${move.san}`, detail: 'The engine stopped before it could check this move.' }
+    } else {
+      note = { title: `Checking ${move.san}…`, detail: 'You can keep moving pieces for either side.' }
+    }
+  } else if (mode.kind === 'line' && before && review) {
     const shown = line[mode.step - 1]
     fen = shown?.after ?? before.fen
     lastMove = shown ? { from: shown.from, to: shown.to, classification: mode.step === 1 ? 'best' : undefined } : null
@@ -223,8 +300,8 @@ export function AnalysisView({ model, analysis, onPresetChange }: AnalysisViewPr
       title: 'Your review is ready',
       detail:
         keyMoves > 0
-          ? `There ${keyMoves === 1 ? 'is 1 key moment' : `are ${keyMoves} key moments`} in this game. Step through the moves and I’ll explain each one.`
-          : 'A steady game with no big swings. Step through the moves and I’ll explain each one.',
+          ? `There ${keyMoves === 1 ? 'is 1 key moment' : `are ${keyMoves} key moments`} in this game. Step through the moves and I’ll explain each one. Move any piece to try your own idea.`
+          : 'A steady game with no big swings. Step through the moves and I’ll explain each one. Move any piece to try your own idea.',
     }
     evaluation = undefined
   }
@@ -248,7 +325,7 @@ export function AnalysisView({ model, analysis, onPresetChange }: AnalysisViewPr
         style={{ width: 'min(100%, max(320px, calc(100dvh - 230px)))' }}
       >
         <div className="flex gap-2 sm:gap-3">
-          <EvalBar ev={mode.kind === 'game' ? position.eval : (before ?? position).eval} orientation={orientation} className="my-12" />
+          <EvalBar ev={barEval} orientation={orientation} className="my-12" />
           <div className="min-w-0 flex-1">
             {strip(orientation === 'white' ? 'black' : 'white')}
             <ReviewBoard
@@ -259,26 +336,41 @@ export function AnalysisView({ model, analysis, onPresetChange }: AnalysisViewPr
               lastMove={lastMove}
               arrow={arrow}
               hintSquare={mode.kind === 'retry' && mode.hint ? before?.bestMoveUci?.slice(0, 2) : null}
-              onMove={mode.kind === 'retry' && mode.outcome !== 'solved' ? tryMove : undefined}
+              onMove={mode.kind === 'retry' && mode.outcome !== 'solved' ? tryMove : playOwnMove}
+              promotion={
+                promoting?.fen === fen
+                  ? {
+                      onPick: (piece) => {
+                        setPromoting(null)
+                        playOwnMove(promoting.from, promoting.to, piece)
+                      },
+                      onCancel: () => setPromoting(null),
+                    }
+                  : null
+              }
             />
             {strip(orientation)}
           </div>
         </div>
 
         <div className="mt-1 flex items-center gap-1.5 sm:gap-2">
-          <BoardButton label="Start of game" onClick={() => goTo(0)} disabled={currentPly === 0}>
+          <BoardButton label="Start of game" onClick={() => goTo(0)} disabled={!triedLine && currentPly === 0}>
             <ChevronsLeft className="size-5" aria-hidden="true" />
           </BoardButton>
-          <BoardButton label="Previous move" onClick={() => goTo(currentPly - 1)} disabled={currentPly === 0}>
+          <BoardButton label="Previous move" onClick={() => stepBy(-1)} disabled={triedLine ? triedLine.step === 0 : currentPly === 0}>
             <ChevronLeft className="size-5" aria-hidden="true" />
           </BoardButton>
           <BoardButton label={playing ? 'Pause replay' : 'Play replay'} onClick={togglePlay} active={playing}>
             {playing ? <Pause className="size-5" aria-hidden="true" /> : <Play className="size-5" aria-hidden="true" />}
           </BoardButton>
-          <BoardButton label="Next move" onClick={() => goTo(currentPly + 1)} disabled={currentPly === totalPlies}>
+          <BoardButton
+            label="Next move"
+            onClick={() => stepBy(1)}
+            disabled={triedLine ? triedLine.step === triedLine.moves.length : currentPly === totalPlies}
+          >
             <ChevronRight className="size-5" aria-hidden="true" />
           </BoardButton>
-          <BoardButton label="End of game" onClick={() => goTo(totalPlies)} disabled={currentPly === totalPlies}>
+          <BoardButton label="End of game" onClick={() => goTo(totalPlies)} disabled={!triedLine && currentPly === totalPlies}>
             <ChevronsRight className="size-5" aria-hidden="true" />
           </BoardButton>
           <BoardButton
@@ -312,7 +404,43 @@ export function AnalysisView({ model, analysis, onPresetChange }: AnalysisViewPr
 
       <div className="flex min-w-0 flex-col gap-4">
         <CoachCard classification={badge} note={note} evaluation={evaluation}>
-          {mode.kind === 'game' ? (
+          {mode.kind === 'explore' ? (
+            <>
+              <TriedMoves
+                line={mode.line}
+                reviews={tried.reviews}
+                onSelect={(step) => setMode({ kind: 'explore', line: { ...mode.line, step } })}
+              />
+              <button type="button" className={PRIMARY_ACTION} onClick={() => setMode(GAME)}>
+                Return to game
+              </button>
+              {tried.failed ? (
+                <button type="button" className={ACTION} onClick={tried.retry}>
+                  Check again
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className={ACTION}
+                  disabled={!bestReply}
+                  onClick={() => {
+                    const reply = playUci(fen, bestReply)
+                    if (reply) setMode({ kind: 'explore', line: extendLine(mode.line, reply) })
+                  }}
+                >
+                  {mode.line.step > 0 ? 'Play best reply' : 'Play best move'}
+                </button>
+              )}
+              <button
+                type="button"
+                className={ACTION}
+                disabled={mode.line.step === 0}
+                onClick={() => stepBy(-1)}
+              >
+                Take back
+              </button>
+            </>
+          ) : mode.kind === 'game' ? (
             <>
               {currentPly === 0 ? (
                 <button type="button" className={PRIMARY_ACTION} onClick={startReview}>

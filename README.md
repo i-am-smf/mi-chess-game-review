@@ -1,6 +1,6 @@
 # Mi-Chess Review
 
-Paste a Chess.com or Lichess game link, a PGN, or a plain list of moves, and get a review in the style of Chess.com's Game Review: a grade and a short explanation for every move, accuracy and an estimated rating for each player, an evaluation graph, the engine's better line, and a chance to retry your mistakes.
+Paste a Chess.com or Lichess game link, a PGN, or a plain list of moves, and get a review in the style of Chess.com's Game Review: a grade and a short explanation for every move, accuracy and an estimated rating for each player, an evaluation graph, the engine's better line, a chance to retry your mistakes, and a board where you can try your own moves at any point and have the engine grade them.
 
 Live site: https://mi-chess-game-review.vercel.app
 
@@ -11,6 +11,7 @@ Live site: https://mi-chess-game-review.vercel.app
 3. Each move is graded by how much winning chance it gave away, using Chess.com's published cutoffs, plus rules for brilliant, great, miss, tricky, book and forced moves (`lib/review.ts`, `lib/tactics.ts`).
 4. The coach's notes are built from the engine's lines and the board (`lib/coach.ts`).
 5. Each finished review is saved in your browser (IndexedDB, `lib/saved-reviews.ts`) and listed under My games, where it reopens without the link or another engine run. Saved reviews stay on that device and go away if you clear the site's data.
+6. Moving a piece during a review starts a line of your own (`lib/tried-line.ts`). It is graded by the same rules and depth, stays in memory, and never changes the saved review.
 
 Chess.com keeps its accuracy and rating formulas private, so those two numbers are estimates. The accuracy curve was fitted to 12 games Chess.com had already scored; on games left out of the fit it was about 3 points off on average. Chess.com doesn't share games against the computer by link, so paste the PGN for those.
 

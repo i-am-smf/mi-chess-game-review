@@ -250,9 +250,47 @@ function classifyMove(input: GradeInput): Classification {
   return base
 }
 
-const uciOf = (move: Move) => `${move.from}${move.to}${move.promotion ?? ''}`
+export const uciOf = (move: Move) => `${move.from}${move.to}${move.promotion ?? ''}`
 
-async function evaluatePosition(
+type ReviewMoveInput = Pick<GradeInput, 'move' | 'previous' | 'before' | 'after' | 'opponentLoss' | 'inBook'> & {
+  /** 1-based ply index of the move. */
+  ply: number
+  opening: Opening | null
+}
+
+/** Grades one move from the evaluations on either side of it. */
+export function reviewMove({ ply, opening, ...input }: ReviewMoveInput): MoveReview {
+  const { move, before, after } = input
+  const color = move.color
+  const uci = uciOf(move)
+  const isBest = uci === before.bestMoveUci
+
+  const winBefore = moverWinPercent(before.eval, color)
+  const winAfter = moverWinPercent(after.eval, color)
+  // The engine's own choice gives nothing away; a lower score afterwards is search noise.
+  const winLoss = isBest ? 0 : Math.max(0, winBefore - winAfter)
+  const cpLoss = isBest
+    ? 0
+    : Math.max(0, moverCentipawns(before.eval, color) - moverCentipawns(after.eval, color))
+
+  return {
+    ply,
+    moveNumber: Math.ceil(ply / 2),
+    color,
+    san: move.san,
+    uci,
+    from: move.from,
+    to: move.to,
+    classification: classifyMove({ ...input, winBefore, winAfter, winLoss }),
+    winLoss,
+    cpLoss,
+    bestMoveSan: isBest ? null : before.bestMoveSan,
+    bestMoveUci: before.bestMoveUci,
+    opening,
+  }
+}
+
+export async function evaluatePosition(
   fen: string,
   engine: StockfishEngine,
   preset: AnalysisPreset,
@@ -427,52 +465,23 @@ export async function analyzeGame(
   let opponentLoss = 0
 
   const moves: MoveReview[] = model.moves.map((move, index) => {
-    const color = move.color
-    const before = positions[index]
     const after = positions[index + 1]
-    const uci = uciOf(move)
-    const isBest = uci === before.bestMoveUci
-
-    const winBefore = moverWinPercent(before.eval, color)
-    const winAfter = moverWinPercent(after.eval, color)
-    // The engine's own choice gives nothing away; a lower score afterwards is search noise.
-    const winLoss = isBest ? 0 : Math.max(0, winBefore - winAfter)
-    const cpLoss = isBest
-      ? 0
-      : Math.max(0, moverCentipawns(before.eval, color) - moverCentipawns(after.eval, color))
-
     inBook = inBook && Boolean(options.book?.has(after.fen))
     const named = inBook ? (options.book?.nameOf(after.fen) ?? null) : null
     if (named) opening = named
 
-    const classification = classifyMove({
+    const review = reviewMove({
+      ply: index + 1,
       move,
       previous: model.moves[index - 1] ?? null,
-      before,
+      before: positions[index],
       after,
-      winBefore,
-      winAfter,
-      winLoss,
       opponentLoss,
       inBook,
-    })
-    opponentLoss = winLoss
-
-    return {
-      ply: index + 1,
-      moveNumber: Math.floor(index / 2) + 1,
-      color,
-      san: move.san,
-      uci,
-      from: move.from,
-      to: move.to,
-      classification,
-      winLoss,
-      cpLoss,
-      bestMoveSan: isBest ? null : before.bestMoveSan,
-      bestMoveUci: before.bestMoveUci,
       opening: named,
-    }
+    })
+    opponentLoss = review.winLoss
+    return review
   })
 
   const phases = phasesOf(model.fens)
