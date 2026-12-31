@@ -27,15 +27,21 @@ export function SiteHeader({ children }: { children?: React.ReactNode }) {
           className="flex min-h-11 min-w-0 items-center gap-2.5 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-brass/60"
         >
           <BrandMark />
-          <span className="truncate font-display text-lg font-semibold tracking-tight">Mi-Chess Review</span>
+          <span className="truncate font-display text-base font-semibold sm:text-lg tracking-tight">Mi-Chess Review</span>
         </Link>
-        <div className="flex shrink-0 items-center gap-3">
+        <div className="flex shrink-0 items-center sm:gap-3">
           {children ?? (
             <div className="hidden items-center gap-2 text-sm text-muted-foreground lg:flex">
               <AirplaneIcon className="size-4 text-brass" aria-hidden="true" />
               Stockfish game review · runs in your browser
             </div>
           )}
+          <Link
+            href="/games"
+            className="inline-flex min-h-11 items-center rounded-md px-2 text-sm font-medium whitespace-nowrap text-foreground/90 transition-colors hover:text-brass focus-visible:ring-2 focus-visible:ring-brass/60 focus-visible:outline-none"
+          >
+            My games
+          </Link>
           <ThemeSwitcher />
         </div>
       </div>

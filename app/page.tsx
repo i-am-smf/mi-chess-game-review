@@ -1,6 +1,7 @@
 import Image from 'next/image'
 
 import { LinkForm } from '@/components/link-form'
+import { RecentGames } from '@/components/saved-games'
 import { SiteHeader } from '@/components/site-header'
 import { AirplaneIcon } from '@/components/ui/airplane'
 
@@ -91,6 +92,8 @@ export default function Page() {
             </figure>
           </div>
         </section>
+
+        <RecentGames />
 
         <section aria-labelledby="how-it-works" className="border-b border-border/70">
           <div className="mx-auto grid w-full max-w-6xl gap-10 px-4 py-16 sm:px-6 lg:grid-cols-[0.9fr_1.1fr] lg:gap-16 lg:py-24">

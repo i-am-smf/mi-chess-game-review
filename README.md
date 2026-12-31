@@ -10,6 +10,7 @@ Live site: https://mi-chess-game-review.vercel.app
 2. Stockfish 19, compiled to WebAssembly, evaluates every position in up to three Web Workers in your browser (`lib/engine.ts`).
 3. Each move is graded by how much winning chance it gave away, using Chess.com's published cutoffs, plus rules for brilliant, great, miss, tricky, book and forced moves (`lib/review.ts`, `lib/tactics.ts`).
 4. The coach's notes are built from the engine's lines and the board (`lib/coach.ts`).
+5. Each finished review is saved in your browser (IndexedDB, `lib/saved-reviews.ts`) and listed under My games, where it reopens without the link or another engine run. Saved reviews stay on that device and go away if you clear the site's data.
 
 Chess.com keeps its accuracy and rating formulas private, so those two numbers are estimates. The accuracy curve was fitted to 12 games Chess.com had already scored; on games left out of the fit it was about 3 points off on average. Chess.com doesn't share games against the computer by link, so paste the PGN for those.
 
