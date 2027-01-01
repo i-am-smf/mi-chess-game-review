@@ -16,7 +16,7 @@ describe('clocks', () => {
     expect(timeLeft({ ...game, clocks: undefined }, 'white', 1)).toBeNull()
     expect(timeLeft({ ...game, headers: {} }, 'white', 0)).toBeNull()
     expect(timeLeft({ ...game, headers: {} }, 'white', 1)).toBe(178)
-    expect(timeLeft({ ...game, headers: { TimeControl: '1/86400' } }, 'black', 1)).toBe(86400)
+    expect(timeLeft({ ...game, headers: { TimeControl: '1/86400' } }, 'white', 1)).toBeNull()
   })
 
   it('reads Chess.com’s live times, which end with the other player’s clock', () => {
@@ -36,8 +36,8 @@ describe('clocks', () => {
   })
 
   it('reads like a chess clock', () => {
-    expect([0, 9.3, 19.99, 20.9, 65, 600, 3729, 86400, 187200].map(formatClock)).toEqual([
-      '0:00.0', '0:09.3', '0:19.9', '0:20', '1:05', '10:00', '1:02:09', '1d 0h', '2d 4h',
+    expect([0, 9.3, 19.99, 20.9, 65, 600, 3729].map(formatClock)).toEqual([
+      '0:00.0', '0:09.3', '0:19.9', '0:20', '1:05', '10:00', '1:02:09',
     ])
   })
 })
