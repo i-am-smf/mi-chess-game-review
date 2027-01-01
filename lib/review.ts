@@ -192,7 +192,7 @@ const BOOK_MAX_LOSS = 5
 /** Winning chance the opponent has to hand over for the answer to be a chance taken or missed. */
 const CHANCE = 10
 /** How much worse the runner-up has to be for the best answer to such a chance to be great. */
-const GREAT_GAP = 4
+const GREAT_GAP = 3
 
 type GradeInput = {
   move: Move

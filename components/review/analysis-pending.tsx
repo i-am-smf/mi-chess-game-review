@@ -146,7 +146,7 @@ export function AnalysisPending({
             <p className="mt-4 text-sm leading-relaxed text-muted-foreground">
               A move is graded by how much winning chance it gave up compared with the engine’s first
               choice, using Chess.com’s published cutoffs. Brilliant moves are sound sacrifices, great
-              moves are the only good one, and a miss lets the opponent off the hook.
+              moves make the most of an opponent’s error, and a miss lets the opponent off the hook.
             </p>
             <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
               Current pass: {preset.blurb.toLowerCase()}. Deeper passes see further ahead but take
