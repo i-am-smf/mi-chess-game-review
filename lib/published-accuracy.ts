@@ -14,6 +14,8 @@ export function archiveMonths(headers: Record<string, string>): string[] {
     const [year, month, day] = match.slice(1).map(Number)
     const add = (y: number, m: number) => months.add(`${y}/${String(m).padStart(2, '0')}`)
     add(year, month)
+    // Months there follow US time, so a game from the 1st can be filed under the month before.
+    if (day === 1) add(month === 1 ? year - 1 : year, month === 1 ? 12 : month - 1)
     // A game started on the last evening of a month can end in the next one.
     if (day >= 28) add(month === 12 ? year + 1 : year, month === 12 ? 1 : month + 1)
   }

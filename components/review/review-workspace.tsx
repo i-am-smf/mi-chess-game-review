@@ -71,10 +71,11 @@ export function ReviewWorkspace({ initialUrl, savedId }: { initialUrl: string; s
         setAnalysis(review)
         setSaveState('saved')
         setStatus('done')
-        // Same moves, but the game has ended or been scored by Chess.com since: keep that too.
+        // Same moves, but the game has ended, been scored by Chess.com or gained clock times since: keep that too.
         const ended = saved.payload.inProgress && !payload.inProgress
         const scored = payload.publishedAccuracy && !saved.payload.publishedAccuracy
-        if (ended || scored) saveReview(built, review).catch(() => undefined)
+        const timed = payload.clocks && !saved.payload.clocks
+        if (ended || scored || timed) saveReview(built, review).catch(() => undefined)
         return
       }
       setNeedsRun(true)

@@ -12,6 +12,7 @@ import {
 } from 'lucide-react'
 
 import { BOARD_THEMES, readBoardTheme, storeBoardTheme } from '@/lib/board-themes'
+import { timeLeft } from '@/lib/clock'
 import { coachNote, type CoachNote } from '@/lib/coach'
 import type { GameModel } from '@/lib/game-model'
 import {
@@ -307,6 +308,9 @@ export function AnalysisView({ model, analysis, onPresetChange }: AnalysisViewPr
     evaluation = undefined
   }
 
+  // Side lines have no clock of their own, so they keep the times from where they left the game.
+  const clockPly = triedLine ? triedLine.rootPly : mode.kind === 'game' ? currentPly : currentPly - 1
+
   const strip = (color: 'white' | 'black') => (
     <PlayerStrip
       color={color}
@@ -314,11 +318,12 @@ export function AnalysisView({ model, analysis, onPresetChange }: AnalysisViewPr
       rating={model[color].rating}
       accuracy={analysis[color].accuracy}
       fen={fen}
+      timeLeft={timeLeft(model.payload, color, clockPly)}
     />
   )
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(360px,440px)] lg:items-start">
+    <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(360px,440px)] lg:items-start">
       <section
         ref={boardRef}
         aria-label="Game board and playback"

@@ -24,7 +24,16 @@ const HEADER_ORDER = [
   'Termination',
 ]
 
-export function buildPgn(headers: Record<string, string>, moves: string[], result: string | undefined): string {
+/** Seconds as PGN writes them: 0:02:59.5. */
+function clockNote(seconds: number): string {
+  const tenths = Math.round(seconds * 10)
+  const pad = (value: number) => String(value).padStart(2, '0')
+  const whole = Math.floor(tenths / 10)
+  const fraction = tenths % 10 ? `.${tenths % 10}` : ''
+  return `${Math.floor(whole / 3600)}:${pad(Math.floor(whole / 60) % 60)}:${pad(whole % 60)}${fraction}`
+}
+
+export function buildPgn(headers: Record<string, string>, moves: string[], result: string | undefined, clocks?: number[]): string {
   const lines: string[] = []
   const ordered = [...HEADER_ORDER, ...Object.keys(headers).filter((key) => !HEADER_ORDER.includes(key))]
 
@@ -38,6 +47,7 @@ export function buildPgn(headers: Record<string, string>, moves: string[], resul
   moves.forEach((san, index) => {
     if (index % 2 === 0) movetext.push(`${index / 2 + 1}.`)
     movetext.push(san)
+    if (clocks) movetext.push(`{[%clk ${clockNote(clocks[index])}]}`)
   })
   if (result) movetext.push(result)
 
@@ -195,6 +205,7 @@ export function parseMovesText(text: string): ParsedMoves {
   const finalResult = result ?? (RESULTS.has(headers.Result) ? headers.Result : null)
   if (finalResult) headers.Result = finalResult
 
+  const clocks = clocksFrom(body, moves.length)
   const link = [headers.Link, headers.Site].find((value) => /^https:\/\/(www\.)?(chess\.com|lichess\.org)\//.test(value ?? ''))
 
   return {
@@ -205,11 +216,11 @@ export function parseMovesText(text: string): ParsedMoves {
       url: link ?? '',
       headers,
       moves,
-      pgn: buildPgn(headers, moves, finalResult ?? '*'),
+      pgn: buildPgn(headers, moves, finalResult ?? '*', clocks),
       openingName: openingNameFromUrl(headers.ECOUrl) ?? (headers.Opening && headers.Opening !== '?' ? headers.Opening : null),
       timeControlLabel: timeControlFromHeader(headers.TimeControl),
       inProgress: false,
-      clocks: clocksFrom(body, moves.length),
+      clocks,
     },
   }
 }

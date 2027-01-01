@@ -37,7 +37,7 @@ const ROWS = CLASSIFICATION_ORDER.filter((key) => countedAs(key) === key)
 
 function Row({ label, white, black }: { label: ReactNode; white: ReactNode; black: ReactNode }) {
   return (
-    <li className="grid grid-cols-[minmax(0,1.2fr)_1fr_1fr] items-center gap-2 py-1">
+    <li className="grid grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)] items-center gap-2 py-1">
       <span className="flex min-w-0 items-center gap-2 text-sm text-foreground/90">{label}</span>
       <span className="flex justify-center">{white}</span>
       <span className="flex justify-center">{black}</span>

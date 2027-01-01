@@ -1,3 +1,6 @@
+import { Timer } from 'lucide-react'
+
+import { formatClock } from '@/lib/clock'
 import { cn } from '@/lib/utils'
 
 const START_COUNTS = { q: 1, r: 2, b: 2, n: 2, p: 8 } as const
@@ -27,14 +30,18 @@ export function PlayerStrip({
   rating,
   accuracy,
   fen,
+  timeLeft,
 }: {
   color: 'white' | 'black'
   name: string
   rating: number | null
   accuracy: number | null
   fen: string
+  /** Seconds on this player's clock, when the game recorded them. */
+  timeLeft: number | null
 }) {
   const { captured, lead } = material(fen, color)
+  const toMove = fen.split(' ')[1] === color[0]
   return (
     <div className="flex h-12 items-center justify-between gap-3">
       <div className="flex min-w-0 items-center gap-2.5">
@@ -56,15 +63,30 @@ export function PlayerStrip({
           </p>
         </div>
       </div>
-      {accuracy !== null ? (
-        <span
-          title="Accuracy"
-          className="shrink-0 rounded-md border border-border bg-surface px-2 py-0.5 text-sm font-semibold tabular-nums"
-        >
-          {accuracy.toFixed(1)}
-          <span className="sr-only"> accuracy</span>
-        </span>
-      ) : null}
+      <div className="flex shrink-0 items-center gap-2">
+        {timeLeft !== null ? (
+          <span
+            title="Time left"
+            className={cn(
+              'inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-sm font-semibold tabular-nums',
+              toMove ? 'border-brass/40 bg-brass/15 text-foreground' : 'border-border bg-surface text-muted-foreground',
+            )}
+          >
+            <Timer className="size-3.5" aria-hidden="true" />
+            {formatClock(timeLeft)}
+            <span className="sr-only"> left on the clock</span>
+          </span>
+        ) : null}
+        {accuracy !== null ? (
+          <span
+            title="Accuracy"
+            className="rounded-md border border-border bg-surface px-2 py-0.5 text-sm font-semibold tabular-nums"
+          >
+            {accuracy.toFixed(1)}
+            <span className="sr-only"> accuracy</span>
+          </span>
+        ) : null}
+      </div>
     </div>
   )
 }

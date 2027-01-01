@@ -8,7 +8,7 @@ const REQUEST_TIMEOUT_MS = 9000
 export async function loadLichessGame(link: ParsedGameLink): Promise<GamePayload> {
   let response: Response
   try {
-    response = await fetch(`https://lichess.org/game/export/${link.id}?evals=false&clocks=false&opening=true`, {
+    response = await fetch(`https://lichess.org/game/export/${link.id}?evals=false&clocks=true&opening=true`, {
       cache: 'no-store',
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       headers: { Accept: 'application/x-chess-pgn' },

@@ -29,6 +29,8 @@ type CallbackGame = {
   initialSetup?: string
   isFinished?: boolean
   moveList?: string
+  /** Live games only: tenths of a second left after each move, then the other player's final time. */
+  moveTimestamps?: string
   daysPerTurn?: number
   baseTime1?: number
   timeIncrement1?: number
@@ -159,6 +161,14 @@ function formatTimeControl(game: CallbackGame, kind: GameKind): string {
   return increment > 0 ? `${minutesLabel}+${increment} min` : `${minutesLabel} min`
 }
 
+/** Seconds left after each move of a live game; daily games only have them in the archive. */
+export function liveClocks(timestamps: string | undefined, moveCount: number): number[] | undefined {
+  if (!timestamps) return undefined
+  const clocks = timestamps.split(',').map((tenths) => Number(tenths) / 10)
+  const complete = clocks.length === moveCount || clocks.length === moveCount + 1
+  return complete && clocks.every(Number.isFinite) ? clocks.slice(0, moveCount) : undefined
+}
+
 export async function loadChessComGame(link: ParsedGameLink): Promise<GamePayload> {
   let game: CallbackGame | null = null
   let sawUnavailable = false
@@ -196,6 +206,7 @@ export async function loadChessComGame(link: ParsedGameLink): Promise<GamePayloa
   }
 
   const inProgress = game.isFinished === false
+  const extras = inProgress ? {} : await findArchivedExtras(link.id, headers, moves.length)
 
   return {
     id: link.id,
@@ -207,6 +218,7 @@ export async function loadChessComGame(link: ParsedGameLink): Promise<GamePayloa
     openingName: openingNameFromUrl(headers.ECOUrl),
     timeControlLabel: formatTimeControl(game, link.kind),
     inProgress,
-    ...(inProgress ? {} : await findArchivedExtras(link.id, headers, moves.length)),
+    ...extras,
+    clocks: liveClocks(game.moveTimestamps, moves.length) ?? extras.clocks,
   }
 }

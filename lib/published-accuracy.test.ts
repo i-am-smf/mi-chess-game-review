@@ -17,6 +17,7 @@ describe('published accuracy', () => {
     expect(archiveMonths(headers)).toEqual(['2026/12'])
     expect(archiveMonths({ Date: '2026.12.31' })).toEqual(['2026/12', '2027/01'])
     expect(archiveMonths({ Date: '2026.05.02', EndDate: '2026.07.09' })).toEqual(['2026/07', '2026/05'])
+    expect(archiveMonths({ Date: '2027.01.01' })).toEqual(['2027/01', '2026/12'])
     expect(archiveMonths({ Date: '????.??.??' })).toEqual([])
   })
 
