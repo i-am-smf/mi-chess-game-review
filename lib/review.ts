@@ -39,17 +39,20 @@ export const PRESET_ORDER: AnalysisPresetKey[] = ['quick', 'balanced', 'deep']
 export const CLASSIFICATION_ORDER: Classification[] = [
   'brilliant',
   'great',
+  'tricky',
   'best',
   'excellent',
   'good',
   'book',
-  'forced',
-  'tricky',
   'inaccuracy',
   'mistake',
   'miss',
   'blunder',
+  'forced',
 ]
+
+/** Chess.com's report has no row for forced moves; they count as best. */
+export const countedAs = (grade: Classification): Classification => (grade === 'forced' ? 'best' : grade)
 
 /** The moves worth stopping at when walking through a game. */
 export const KEY_CLASSIFICATIONS: ReadonlySet<Classification> = new Set([
@@ -157,14 +160,14 @@ function moverCentipawns(ev: EvalView, color: 'w' | 'b'): number {
   return sign * (ev.cp ?? 0)
 }
 
-function winCurve(cp: number): number {
-  return 50 + 50 * (2 / (1 + Math.exp(-WIN_CURVE_K * cp)) - 1)
+function winCurve(cp: number, steepness: number): number {
+  return 50 + 50 * (2 / (1 + Math.exp(-steepness * cp)) - 1)
 }
 
 /** White's expected score (0-100) for an evaluation. */
-export function winPercentForWhite(ev: EvalView): number {
+export function winPercentForWhite(ev: EvalView, steepness = WIN_CURVE_K): number {
   if (ev.mate !== null) return ev.mate > 0 ? 100 : 0
-  return winCurve(clamp(ev.cp ?? 0, -1000, 1000))
+  return winCurve(clamp(ev.cp ?? 0, -1000, 1000), steepness)
 }
 
 function moverWinPercent(ev: EvalView, color: 'w' | 'b'): number {
@@ -184,10 +187,12 @@ function gradeByLoss(winLoss: number): Classification {
 const WINNING = 65
 const LOSING = 35
 const COMPLETELY_WINNING = 90
-/** Winning chance the runner-up has to give away for the best move to be the only good one. */
-const ONLY_MOVE_GAP = 12
-
-const outcome = (win: number) => (win >= WINNING ? 2 : win > LOSING ? 1 : 0)
+/** Theory stops counting as theory once it gives away this much winning chance. */
+const BOOK_MAX_LOSS = 5
+/** Winning chance the opponent has to hand over for the answer to be a chance taken or missed. */
+const CHANCE = 10
+/** How much worse the runner-up has to be for the best answer to such a chance to be great. */
+const GREAT_GAP = 4
 
 type GradeInput = {
   move: Move
@@ -199,12 +204,13 @@ type GradeInput = {
   winLoss: number
   /** Winning chance the opponent gave away with the move before this one. */
   opponentLoss: number
+  /** The move reached a position from opening theory, by whatever move order. */
   inBook: boolean
 }
 
 function classifyMove(input: GradeInput): Classification {
   const { move, previous, before, after, winBefore, winAfter, winLoss, opponentLoss } = input
-  if (input.inBook && winLoss < 10) return 'book'
+  if (input.inBook && winLoss < BOOK_MAX_LOSS) return 'book'
   if (before.legalMoves === 1) return 'forced'
 
   const isBest = uciOf(move) === before.bestMoveUci
@@ -229,8 +235,8 @@ function classifyMove(input: GradeInput): Classification {
       isBest &&
       !isRecapture &&
       runnerUpWin !== null &&
-      winBefore - runnerUpWin >= ONLY_MOVE_GAP &&
-      outcome(winBefore) > outcome(runnerUpWin)
+      opponentLoss >= CHANCE &&
+      winBefore - runnerUpWin >= GREAT_GAP
     ) {
       return 'great'
     }
@@ -238,7 +244,7 @@ function classifyMove(input: GradeInput): Classification {
   }
 
   if (winLoss >= 10) {
-    const hadChance = opponentLoss >= 10 || (before.eval.mate !== null && winBefore === 100)
+    const hadChance = opponentLoss >= CHANCE || (before.eval.mate !== null && winBefore === 100)
     if (hadChance && winBefore >= WINNING && winAfter > LOSING) return 'miss'
     return base
   }
@@ -350,20 +356,35 @@ function emptyCounts(): Record<Classification, number> {
 
 const mean = (values: number[]) => values.reduce((sum, value) => sum + value, 0) / values.length
 
+// Accuracy reads the evaluation on a flatter curve than the grades do: that
+// matched Chess.com's published numbers better.
+const ACCURACY_CURVE_K = 0.0025
+
 /**
  * A player's accuracy, on Chess.com's scale. Chess.com keeps its formula
- * private; this curve was fitted to the accuracies it published for 12 games
- * between players rated 1000 to 3400. Checked on games left out of the fit, it
- * lands about 3 points away on average and up to 9 in the worst case. It is
- * tied to the engine and the Balanced depth, so refit it when either changes.
+ * private; this curve was fitted to the accuracies it published for 25 games
+ * between players rated 200 to 3400. Checked on games left out of the fit, it
+ * lands about 2 points away on average and 6 in the worst case. It is tied to
+ * the engine and the Balanced depth, so refit it when either changes.
  */
-export function gameAccuracy(winLosses: number[]): number | null {
-  if (winLosses.length === 0) return null
-  const kept = mean(winLosses.map((loss) => Math.exp(-0.08 * loss)))
-  return Math.round(clamp(157.8 * kept - 53.8, 5, 100) * 10) / 10
+export function gameAccuracy(
+  moves: Pick<MoveReview, 'ply' | 'color' | 'uci' | 'bestMoveUci'>[],
+  positions: Pick<EvaluatedPosition, 'eval'>[],
+): number | null {
+  if (moves.length === 0) return null
+  const chance = (ev: EvalView, color: 'w' | 'b') => {
+    const white = winPercentForWhite(ev, ACCURACY_CURVE_K)
+    return color === 'w' ? white : 100 - white
+  }
+  const kept = moves.map(({ ply, color, uci, bestMoveUci }) => {
+    if (uci === bestMoveUci) return 1
+    const loss = chance(positions[ply - 1].eval, color) - chance(positions[ply].eval, color)
+    return Math.exp(-0.05 * Math.max(0, loss))
+  })
+  return Math.round(clamp(213 * mean(kept) - 113, 5, 100) * 10) / 10
 }
 
-// Typical accuracy at each level. Chess.com doesn't publish its own conversion.
+// Typical accuracy at each level, for players whose own rating isn't known.
 const RATING_BY_ACCURACY: Array<[accuracy: number, rating: number]> = [
   [30, 100],
   [50, 250],
@@ -377,19 +398,35 @@ const RATING_BY_ACCURACY: Array<[accuracy: number, rating: number]> = [
   [100, 3300],
 ]
 const MIN_MOVES_FOR_RATING = 10
+const MIN_RATING = 100
+const MAX_RATING = 3600
 
+function ratingFromAccuracy(accuracy: number): number {
+  const upper = RATING_BY_ACCURACY.findIndex(([value]) => value >= accuracy)
+  if (upper <= 0) return RATING_BY_ACCURACY[0][1]
+  const [fromAccuracy, fromRating] = RATING_BY_ACCURACY[upper - 1]
+  const [toAccuracy, toRating] = RATING_BY_ACCURACY[upper]
+  return fromRating + ((accuracy - fromAccuracy) / (toAccuracy - fromAccuracy)) * (toRating - fromRating)
+}
+
+/**
+ * Chess.com's game rating starts from the player's own rating and moves with how
+ * the game compares to what is usual at that level. Its formula is private. The
+ * constants here follow the few game ratings seen next to an accuracy: four from
+ * players near 1900, two near 800 and one very poor game, so treat it as rough.
+ */
 export function estimateRating(accuracy: number | null, moves: number, ownRating: number | null): number | null {
   if (accuracy === null || moves < MIN_MOVES_FOR_RATING) return null
-  const upper = RATING_BY_ACCURACY.findIndex(([value]) => value >= accuracy)
-  let rating = RATING_BY_ACCURACY[0][1]
-  if (upper > 0) {
-    const [fromAccuracy, fromRating] = RATING_BY_ACCURACY[upper - 1]
-    const [toAccuracy, toRating] = RATING_BY_ACCURACY[upper]
-    rating = fromRating + ((accuracy - fromAccuracy) / (toAccuracy - fromAccuracy)) * (toRating - fromRating)
+  let rating: number
+  if (ownRating === null) {
+    rating = ratingFromAccuracy(accuracy)
+  } else {
+    const usual = 79 + (ownRating - 1900) * 0.004
+    const difference = accuracy - usual
+    // Each point counts for less once a game is far below the usual level.
+    rating = ownRating + 41 * Math.max(-7, difference) + 15 * Math.min(0, difference + 7)
   }
-  // One game says little on its own, so a known rating anchors the estimate.
-  const blended = ownRating === null ? rating : (rating + ownRating) / 2
-  return Math.round(blended / 50) * 50
+  return Math.round(clamp(rating, MIN_RATING, MAX_RATING) / 50) * 50
 }
 
 const OPENING_MAX_PLIES = 24
@@ -460,13 +497,12 @@ export async function analyzeGame(
   await options.waitWhilePaused?.()
   if (options.shouldAbort?.()) throw new Error('Analysis aborted')
 
-  let inBook = Boolean(options.book)
   let opening: Opening | null = null
   let opponentLoss = 0
 
   const moves: MoveReview[] = model.moves.map((move, index) => {
     const after = positions[index + 1]
-    inBook = inBook && Boolean(options.book?.has(after.fen))
+    const inBook = Boolean(options.book?.has(after.fen))
     const named = inBook ? (options.book?.nameOf(after.fen) ?? null) : null
     if (named) opening = named
 
@@ -489,8 +525,8 @@ export async function analyzeGame(
   const report = (color: 'w' | 'b', ownRating: number | null): PlayerReport => {
     const own = moves.filter((move) => move.color === color)
     const counts = emptyCounts()
-    for (const move of own) counts[move.classification] += 1
-    const accuracy = gameAccuracy(own.map((move) => move.winLoss))
+    for (const move of own) counts[countedAs(move.classification)] += 1
+    const accuracy = gameAccuracy(own, positions)
     const gradeOf = (phase: GamePhase) => phaseGrade(own.filter((move) => phases[move.ply - 1] === phase))
     return {
       accuracy,

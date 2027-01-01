@@ -64,6 +64,8 @@ function netLoss(move: Move): { loss: number; hanging: Hanging | null } {
  * was lost whatever the player did is not a sacrifice.
  */
 export function findSacrifice(move: Move): Hanging | null {
+  // A king stepping out of check leaves pieces behind because it has to.
+  if (move.piece === 'k' && new Chess(move.before).inCheck()) return null
   const { loss, hanging } = netLoss(move)
   if (!hanging || loss < SACRIFICE_LOSS) return null
   const alternatives = new Chess(move.before).moves({ verbose: true })

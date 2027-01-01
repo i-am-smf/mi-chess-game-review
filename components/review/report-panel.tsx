@@ -5,6 +5,7 @@ import {
   ANALYSIS_PRESETS,
   CLASSIFICATION_ORDER,
   PHASE_ORDER,
+  countedAs,
   type AnalysisPresetKey,
   type Classification,
   type GameAnalysis,
@@ -30,8 +31,8 @@ const PHASE_LABELS: Record<GamePhase, string> = {
   endgame: 'Endgame',
 }
 
-/** Rare grades only take a row when the game has one. */
-const HIDE_WHEN_EMPTY: ReadonlySet<Classification> = new Set(['forced', 'tricky'])
+/** Forced moves are counted with the best ones, as in Chess.com's report. */
+const ROWS = CLASSIFICATION_ORDER.filter((key) => countedAs(key) === key)
 
 function Row({ label, white, black }: { label: ReactNode; white: ReactNode; black: ReactNode }) {
   return (
@@ -102,9 +103,7 @@ export function ReportPanel({ model, analysis, onPresetChange, onFind }: ReportP
       </ul>
 
       <ul className="mt-2 border-t border-border/70 pt-2">
-        {CLASSIFICATION_ORDER.filter(
-          (key) => !HIDE_WHEN_EMPTY.has(key) || white.counts[key] + black.counts[key] > 0,
-        ).map((key) => (
+        {ROWS.map((key) => (
           <Row
             key={key}
             label={
@@ -143,7 +142,8 @@ export function ReportPanel({ model, analysis, onPresetChange, onFind }: ReportP
       </div>
       <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
         Grades use Chess.com’s published cutoffs. Its accuracy and rating formulas are private, so those
-        two numbers are estimates: accuracy usually lands within a few points of Chess.com’s.
+        two numbers are estimates: accuracy usually lands within about 2 points of Chess.com’s, and the rating
+        is rougher.
       </p>
     </div>
   )

@@ -37,11 +37,10 @@ export function reviewLine(
 ): Array<MoveReview | null> {
   const { rootPly } = line
   const fens = lineFens(line, model)
-  let inBook = book !== null && model.fens.slice(1, rootPly + 1).every((fen) => book.has(fen))
   let opponentLoss = analysis.moves[rootPly - 1]?.winLoss ?? 0
 
   return line.moves.map((move, index) => {
-    inBook = inBook && Boolean(book?.has(move.after))
+    const inBook = Boolean(book?.has(move.after))
     const before = positionOf(fens[index])
     const after = positionOf(fens[index + 1])
     if (!before || !after) {

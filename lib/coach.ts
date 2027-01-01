@@ -115,7 +115,7 @@ export function coachNote(
       return { title, detail: `It gives up the ${piece} ${payoff}.` }
     }
     case 'great':
-      return { title, detail: `It was the only move that kept the position on track. ${describePraise(move, previous, after)}`.trim() }
+      return { title, detail: `It takes the chance the last move gave, and nothing else was as strong. ${describePraise(move, previous, after)}`.trim() }
     case 'best':
       return { title, detail: describePraise(move, previous, after) || 'The engine would have played the same.' }
     case 'excellent':

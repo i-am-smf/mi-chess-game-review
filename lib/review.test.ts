@@ -142,9 +142,12 @@ describe('special grades', () => {
     expect(await gradeLast(`${LEGAL} Nxe5`, lines('f3e5', 900, 'd2d4', 800), { cp: -900 })).toBe('best')
   })
 
-  it('calls the only good move great, but not an obvious recapture', async () => {
-    expect(await gradeLast('e4 e5 Nf3', lines('g1f3', 20, 'b1c3', -300), { cp: -20 })).toBe('great')
-    expect(await gradeLast('e4 d5 exd5 Qxd5', lines('d8d5', 0, 'g8f6', -300), { cp: 0 })).toBe('best')
+  it('calls the best answer to an opponent error great, but not an obvious recapture', async () => {
+    const before = lines('g1f3', 20, 'b1c3', -50)
+    expect(await gradeLast('e4 e5 Nf3', before, { cp: -20 }, { cp: 200, bestMove: 'g8f6' })).toBe('great')
+    expect(await gradeLast('e4 e5 Nf3', before, { cp: -20 })).toBe('best')
+    const recapture = lines('d8d5', 0, 'g8f6', -300)
+    expect(await gradeLast('e4 d5 exd5 Qxd5', recapture, { cp: 0 }, { cp: 200, bestMove: 'b1c3' })).toBe('best')
   })
 
   it('calls it a miss when a gift from the opponent is not taken', async () => {
@@ -158,6 +161,8 @@ describe('special grades', () => {
     const last = (line: string) => gameOf(...line.split(' ')).moves.at(-1)!
     expect(findSacrifice(last(`${LEGAL} Nxe5`))).toMatchObject({ piece: 'q' })
     expect(findSacrifice(last('e4 e5 Nf3 Nc6 Bb5 a6 Bxc6'))).toBeNull()
+    // Stepping out of check leaves the knight on e5 to the queen, but not by choice.
+    expect(findSacrifice(last('e4 e5 Nf3 Nc6 Bc4 h6 d4 exd4 O-O Bc5 Bxf7+ Kxf7 Ne5+ Nxe5 Qh5+ Kf8'))).toBeNull()
   })
 
   it('marks opening theory and names the opening', async () => {
@@ -170,7 +175,11 @@ describe('special grades', () => {
 
   it('estimates a rating only when there is enough to go on', () => {
     expect(estimateRating(80, 30, null)).toBe(1500)
-    expect(estimateRating(80, 30, 1000)).toBe(1250)
+    // Game ratings Chess.com gave next to these accuracies: 2300, 1700 and 2050.
+    expect(estimateRating(86.95, 39, 1982)).toBe(2300)
+    expect(estimateRating(72.83, 38, 1982)).toBe(1700)
+    expect(estimateRating(81.49, 35, 1880)).toBe(2000)
+    expect(estimateRating(40, 30, 1900)).toBe(1150)
     expect(estimateRating(100, 30, null)).toBe(3300)
     expect(estimateRating(99, 4, 1500)).toBeNull()
   })

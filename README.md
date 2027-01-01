@@ -13,7 +13,7 @@ Live site: https://mi-chess-game-review.vercel.app
 5. Each finished review is saved in your browser (IndexedDB, `lib/saved-reviews.ts`) and listed under My games, where it reopens without the link or another engine run. Saved reviews stay on that device and go away if you clear the site's data.
 6. Moving a piece during a review starts a line of your own (`lib/tried-line.ts`). It is graded by the same rules and depth, stays in memory, and never changes the saved review.
 
-Chess.com keeps its accuracy and rating formulas private, so those two numbers are estimates. The accuracy curve was fitted to 12 games Chess.com had already scored; on games left out of the fit it was about 3 points off on average. Chess.com doesn't share games against the computer by link, so paste the PGN for those.
+Chess.com keeps its accuracy and rating formulas private, so those two numbers are estimates. The accuracy curve was fitted to 25 games Chess.com had already scored; on games left out of the fit it was about 2 points off on average. The rating starts from the player's own rating and moves with how the accuracy compares to what is usual at that level; only a handful of Chess.com game ratings were available to set it, so it is rougher. Chess.com doesn't share games against the computer by link, so paste the PGN for those.
 
 Quick, Balanced and Deep analysis trade speed for search depth. Only standard chess is supported, not variants or games from a custom starting position.
 

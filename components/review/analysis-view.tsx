@@ -18,6 +18,7 @@ import {
   formatEval,
   formatMoveLabel,
   KEY_CLASSIFICATIONS,
+  countedAs,
   type AnalysisPresetKey,
   type Classification,
   type GameAnalysis,
@@ -178,7 +179,7 @@ export function AnalysisView({ model, analysis, onPresetChange }: AnalysisViewPr
   }
 
   const findMove = (color: 'w' | 'b', classification: Classification) => {
-    const matches = analysis.moves.filter((move) => move.color === color && move.classification === classification)
+    const matches = analysis.moves.filter((move) => move.color === color && countedAs(move.classification) === classification)
     const next = matches.find((move) => move.ply > currentPly) ?? matches[0]
     if (next) goTo(next.ply)
   }

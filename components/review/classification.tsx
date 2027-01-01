@@ -67,7 +67,7 @@ export const CLASSIFICATION_STYLES: Record<Classification, ClassificationStyle> 
   tricky: {
     label: 'Tricky',
     color: '#9a6fc9',
-    icon: <path fill="#fff" d="M13.6 4.8 6.8 13h4.3l-.9 6.2L17.2 11h-4.4z" />,
+    icon: glyph('!?'),
   },
   inaccuracy: { label: 'Inaccuracy', color: '#d9a520', icon: glyph('?!') },
   mistake: { label: 'Mistake', color: '#e0822f', icon: glyph('?') },
