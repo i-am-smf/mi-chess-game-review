@@ -3,6 +3,7 @@ import { Chess, type Square } from 'chess.js'
 import { COMPUTER_GAME_MESSAGE } from './game-link'
 import type { GameErrorCode, GameKind, GamePayload, ParsedGameLink } from './game-types'
 import { buildPgn, openingNameFromUrl } from './pgn'
+import { findPublishedAccuracy } from './published-accuracy'
 import { decodeTcn } from './tcn'
 
 const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'
@@ -194,6 +195,8 @@ export async function loadChessComGame(link: ParsedGameLink): Promise<GamePayloa
     throw new GameLoadError('not_found', 'This game doesn’t have any moves to review yet.', 422)
   }
 
+  const inProgress = game.isFinished === false
+
   return {
     id: link.id,
     kind: link.kind,
@@ -203,6 +206,7 @@ export async function loadChessComGame(link: ParsedGameLink): Promise<GamePayloa
     pgn: buildPgn(headers, moves, headers.Result),
     openingName: openingNameFromUrl(headers.ECOUrl),
     timeControlLabel: formatTimeControl(game, link.kind),
-    inProgress: game.isFinished === false,
+    inProgress,
+    publishedAccuracy: inProgress ? undefined : await findPublishedAccuracy(link.id, headers),
   }
 }

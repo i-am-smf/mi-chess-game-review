@@ -69,6 +69,7 @@ function PhaseGrade({ grade }: { grade: Classification | null }) {
 
 export function ReportPanel({ model, analysis, onPresetChange, onFind }: ReportPanelProps) {
   const { white, black } = analysis
+  const fromChessCom = analysis.accuracySource === 'chess.com'
 
   const count = (color: 'w' | 'b', report: PlayerReport, key: Classification) => {
     const total = report.counts[key]
@@ -96,7 +97,12 @@ export function ReportPanel({ model, analysis, onPresetChange, onFind }: ReportP
           black={<span className="max-w-full truncate text-sm font-medium">{model.black.name}</span>}
         />
         <Row
-          label="Accuracy"
+          label={
+            <span>
+              Accuracy
+              <span className="block text-xs text-muted-foreground">{fromChessCom ? 'from Chess.com' : 'our estimate'}</span>
+            </span>
+          }
           white={<ScoreBox side="white">{white.accuracy?.toFixed(1) ?? '–'}</ScoreBox>}
           black={<ScoreBox side="black">{black.accuracy?.toFixed(1) ?? '–'}</ScoreBox>}
         />
@@ -141,9 +147,10 @@ export function ReportPanel({ model, analysis, onPresetChange, onFind }: ReportP
         <PresetSwitcher value={analysis.presetKey} onChange={onPresetChange} />
       </div>
       <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
-        Grades use Chess.com’s published cutoffs. Its accuracy and rating formulas are private, so those
-        two numbers are estimates: accuracy usually lands within about 2 points of Chess.com’s, and the rating
-        is rougher.
+        Grades use Chess.com’s published cutoffs.{' '}
+        {fromChessCom
+          ? 'The accuracy is Chess.com’s own number for this game. The game rating is our estimate, because its formula is private.'
+          : 'We found no accuracy published by Chess.com for this game, so this one is our estimate. It usually lands within about 2 points of Chess.com’s. The game rating is a rougher estimate.'}
       </p>
     </div>
   )

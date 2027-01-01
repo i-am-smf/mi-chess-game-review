@@ -129,6 +129,8 @@ export type GameAnalysis = {
   opening: Opening | null
   white: PlayerReport
   black: PlayerReport
+  /** Set when the accuracies are Chess.com's own numbers instead of our estimate. */
+  accuracySource?: 'chess.com'
 }
 
 export type AnalysisProgress = {
@@ -546,6 +548,21 @@ export async function analyzeGame(
     white: report('w', model.white.rating),
     black: report('b', model.black.rating),
   }
+}
+
+/** Swaps our accuracy estimate for Chess.com's own number, and bases the game rating on it. */
+export function withPublishedAccuracy(
+  analysis: GameAnalysis,
+  players: Record<'white' | 'black', { rating: number | null }>,
+  published: { white: number; black: number } | undefined,
+): GameAnalysis {
+  if (!published) return analysis
+  const report = (side: 'white' | 'black'): PlayerReport => ({
+    ...analysis[side],
+    accuracy: Math.round(published[side] * 10) / 10,
+    estimatedRating: estimateRating(published[side], analysis[side].moves, players[side].rating),
+  })
+  return { ...analysis, white: report('white'), black: report('black'), accuracySource: 'chess.com' }
 }
 
 export function formatEval(ev: EvalView): string {

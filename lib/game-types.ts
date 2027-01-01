@@ -25,4 +25,6 @@ export type GamePayload = {
   openingName: string | null
   timeControlLabel: string
   inProgress: boolean
+  /** The accuracy Chess.com gave this game, when it has been reviewed there. */
+  publishedAccuracy?: { white: number; black: number }
 }

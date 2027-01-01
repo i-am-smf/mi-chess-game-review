@@ -13,7 +13,7 @@ import type { GamePayload } from '@/lib/game-types'
 import { loadOpeningBook } from '@/lib/openings'
 import { parseMovesText } from '@/lib/pgn'
 import { PauseGate } from '@/lib/pause-gate'
-import { analyzeGame, type AnalysisPresetKey, type GameAnalysis } from '@/lib/review'
+import { analyzeGame, withPublishedAccuracy, type AnalysisPresetKey, type GameAnalysis } from '@/lib/review'
 import { loadReview, reviewIdFor, saveReview, type SavedReview } from '@/lib/saved-reviews'
 
 import { AnalysisPending, type PendingStatus } from './analysis-pending'
@@ -51,7 +51,8 @@ export function ReviewWorkspace({ initialUrl, savedId }: { initialUrl: string; s
     setSaveState(null)
     setStatus('fetching')
 
-    const openGame = (payload: GamePayload, saved: SavedReview | null) => {
+    const openGame = (loaded: GamePayload, saved: SavedReview | null) => {
+      const payload = { ...loaded, publishedAccuracy: loaded.publishedAccuracy ?? saved?.payload.publishedAccuracy }
       const built = buildGameModel(payload)
       if (!built) {
         setFetchError('We couldn’t replay the moves of this game. It may use a format we don’t support yet.')
@@ -62,11 +63,14 @@ export function ReviewWorkspace({ initialUrl, savedId }: { initialUrl: string; s
       // A game still being played may have gained moves since its review was saved.
       if (saved?.analysis && saved.payload.moves.join(' ') === payload.moves.join(' ')) {
         setPresetKey(saved.analysis.presetKey)
-        setAnalysis(saved.analysis)
+        const review = withPublishedAccuracy(saved.analysis, built, payload.publishedAccuracy)
+        setAnalysis(review)
         setSaveState('saved')
         setStatus('done')
-        // Same moves, but the game has ended since: keep its result too.
-        if (saved.payload.inProgress && !payload.inProgress) saveReview(built, saved.analysis).catch(() => undefined)
+        // Same moves, but the game has ended or been scored by Chess.com since: keep that too.
+        const ended = saved.payload.inProgress && !payload.inProgress
+        const scored = payload.publishedAccuracy && !saved.payload.publishedAccuracy
+        if (ended || scored) saveReview(built, review).catch(() => undefined)
         return
       }
       setNeedsRun(true)
@@ -165,8 +169,9 @@ export function ReviewWorkspace({ initialUrl, savedId }: { initialUrl: string; s
           },
         }),
       )
-      .then((result) => {
+      .then((analyzed) => {
         if (cancelled) return
+        const result = withPublishedAccuracy(analyzed, model, model.payload.publishedAccuracy)
         setAnalysis(result)
         setStatus('done')
         saveReview(model, result).then(
