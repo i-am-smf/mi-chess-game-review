@@ -1,4 +1,5 @@
-import { formatEval, winPercentForWhite, type EvalView } from '@/lib/review'
+import { formatEval } from '@/lib/review'
+import { winPercentForWhite, type EvalView } from '@/lib/win-chance'
 import { cn } from '@/lib/utils'
 
 type EvalBarProps = {

@@ -1,7 +1,7 @@
 import type { Move } from 'chess.js'
 
 import type { EvaluatedPosition, MoveReview } from './review'
-import { biggestHangingPiece, findSacrifice, PIECE_NAMES, PIECE_VALUES, playLine, playUci } from './tactics'
+import { biggestHangingPiece, findSacrifice, findThreat, PIECE_NAMES, PIECE_VALUES, playLine, playUci } from './tactics'
 
 export type CoachNote = { title: string; detail: string }
 
@@ -124,11 +124,11 @@ export function coachNote(
       return { title, detail: `${praise}${review.bestMoveSan ? ` ${review.bestMoveSan} was slightly better.` : ''}`.trim() }
     }
     case 'tricky': {
+      const threat = findThreat(move)
       const offered = findSacrifice(move)
-      return {
-        title,
-        detail: `Offering the ${offered ? PIECE_NAMES[offered.piece] : 'piece'} sets a problem, though it isn’t the strongest.${better}`,
-      }
+      const problem =
+        threat === 'mate' ? 'Threatening mate' : threat === 'fork' ? 'Attacking two things at once' : `Offering the ${offered ? PIECE_NAMES[offered.piece] : 'piece'}`
+      return { title, detail: `${problem} sets a problem with only one good answer, though it isn’t the strongest.${better}` }
     }
     case 'miss':
       return { title, detail: `There was a chance to take over the game here. ${describeSlip(move, before, after)}${better}` }

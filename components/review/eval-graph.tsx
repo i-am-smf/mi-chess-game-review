@@ -4,11 +4,10 @@ import { useRef } from 'react'
 
 import {
   KEY_CLASSIFICATIONS,
-  winPercentForWhite,
   type EvaluatedPosition,
-  type EvalView,
   type MoveReview,
 } from '@/lib/review'
+import { winPercentForWhite, type EvalView } from '@/lib/win-chance'
 
 import { CLASSIFICATION_STYLES } from './classification'
 

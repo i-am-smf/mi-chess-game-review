@@ -1,10 +1,12 @@
+import { Chess } from 'chess.js'
 import { describe, expect, it, vi } from 'vitest'
 
 import type { EngineResult, StockfishEngine } from './engine'
 import { buildGameModel, type GameModel } from './game-model'
 import { loadOpeningBook } from './openings'
-import { analyzeGame, estimateRating, formatEval, formatMoveLabel, winPercentForWhite } from './review'
-import { findSacrifice } from './tactics'
+import { analyzeGame, estimateRating, formatEval, formatMoveLabel } from './review'
+import { curveForRating, winPercentForWhite } from './win-chance'
+import { findSacrifice, findThreat } from './tactics'
 
 function gameOf(...moves: string[]): GameModel {
   const model = buildGameModel({
@@ -157,6 +159,28 @@ describe('special grades', () => {
     expect(await gradeLast('e4 e5 Nf3', gift[0], { cp: 500 }, gift[2])).toBe('blunder')
   })
 
+  it('calls a big drop a blunder only when it costs something concrete', async () => {
+    const before = { cp: 50, bestMove: 'g1f3' }
+    const reply = (pv: string[]) => ({ cp: 400, bestMove: pv[0], lines: [{ cp: 400, mate: null, pv }] })
+    expect(await gradeLast('e4 e5 a3', before, reply(['d7d5', 'e4d5']))).toBe('mistake')
+    expect(await gradeLast('e4 e5 Qg4', before, reply(['d7d5', 'b1c3', 'c8g4', 'f1c4']))).toBe('blunder')
+  })
+
+  it('calls a threat with only one good answer tricky', async () => {
+    const before = { cp: 40, bestMove: 'g1f3' }
+    const answers = (second: number) => lines('g7g6', 0, 'd8e7', second)
+    expect(await gradeLast('e4 e5 Bc4 Nc6 Qh5', before, answers(-150))).toBe('tricky')
+    // With a second good answer, or no threat at all, it is an ordinary move.
+    expect(await gradeLast('e4 e5 Bc4 Nc6 Qh5', before, answers(-20))).toBe('good')
+    expect(await gradeLast('e4 e5 Bc4 Nc6 a3', before, answers(-150))).toBe('good')
+  })
+
+  it('recognizes forks, but not by a piece that can simply be taken', () => {
+    const fork = (fen: string) => findThreat(new Chess(fen).move('Nc7+'))
+    expect(fork('r3k3/8/8/3N4/8/8/8/4K3 w - - 0 1')).toBe('fork')
+    expect(fork('r2qk3/8/8/3N4/8/8/8/4K3 w - - 0 1')).not.toBe('fork')
+  })
+
   it('spots pieces left to be taken, and ignores even trades', () => {
     const last = (line: string) => gameOf(...line.split(' ')).moves.at(-1)!
     expect(findSacrifice(last(`${LEGAL} Nxe5`))).toMatchObject({ piece: 'q' })
@@ -235,6 +259,13 @@ describe('analyzeGame', () => {
 })
 
 describe('evaluation display', () => {
+  it('makes the same advantage worth more to a stronger player', () => {
+    const at = (rating: number | null) => winPercentForWhite({ cp: 200, mate: null }, curveForRating(rating))
+    expect(at(600)).toBeLessThan(at(1900))
+    expect(at(3000)).toBeGreaterThan(at(1900))
+    expect(at(null)).toBe(at(1900))
+  })
+
   it('converts evaluations to White winning chances', () => {
     expect(winPercentForWhite({ cp: 0, mate: null })).toBe(50)
     expect(winPercentForWhite({ cp: 100, mate: null })).toBeCloseTo(59.1, 1)

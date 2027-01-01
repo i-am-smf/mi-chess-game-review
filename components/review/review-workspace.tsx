@@ -52,7 +52,11 @@ export function ReviewWorkspace({ initialUrl, savedId }: { initialUrl: string; s
     setStatus('fetching')
 
     const openGame = (loaded: GamePayload, saved: SavedReview | null) => {
-      const payload = { ...loaded, publishedAccuracy: loaded.publishedAccuracy ?? saved?.payload.publishedAccuracy }
+      const payload = {
+        ...loaded,
+        publishedAccuracy: loaded.publishedAccuracy ?? saved?.payload.publishedAccuracy,
+        clocks: loaded.clocks ?? saved?.payload.clocks,
+      }
       const built = buildGameModel(payload)
       if (!built) {
         setFetchError('We couldn’t replay the moves of this game. It may use a format we don’t support yet.')

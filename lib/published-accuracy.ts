@@ -1,8 +1,9 @@
 import type { GamePayload } from './game-types'
+import { clocksFrom } from './pgn'
 
 const LOOKUP_TIMEOUT_MS = 4000
 
-type ArchivedGame = { url?: string; accuracies?: { white?: number; black?: number } }
+type ArchivedGame = { url?: string; pgn?: string; accuracies?: { white?: number; black?: number } }
 
 /** The monthly archives a game can be filed under. Chess.com files it by the month it ended. */
 export function archiveMonths(headers: Record<string, string>): string[] {
@@ -20,15 +21,16 @@ export function archiveMonths(headers: Record<string, string>): string[] {
 }
 
 /**
- * The accuracy Chess.com itself gave a game, from its public archive. It is only
- * there once someone has reviewed the game on Chess.com, and a review can do
- * without it, so any trouble simply counts as not found.
+ * What Chess.com's public archive adds to a game: the clock times, and the
+ * accuracy Chess.com itself gave it once someone has reviewed it there. A review
+ * can do without both, so any trouble simply counts as not found.
  */
-export async function findPublishedAccuracy(
+export async function findArchivedExtras(
   id: string,
   headers: Record<string, string>,
-): Promise<GamePayload['publishedAccuracy']> {
-  if (!headers.White) return undefined
+  moveCount: number,
+): Promise<Pick<GamePayload, 'publishedAccuracy' | 'clocks'>> {
+  if (!headers.White) return {}
   const signal = AbortSignal.timeout(LOOKUP_TIMEOUT_MS)
   const player = encodeURIComponent(headers.White.toLowerCase())
   try {
@@ -43,10 +45,13 @@ export async function findPublishedAccuracy(
       const game = games.find(({ url }) => url?.endsWith(`/${id}`))
       if (!game) continue
       const { white, black } = game.accuracies ?? {}
-      return typeof white === 'number' && typeof black === 'number' ? { white, black } : undefined
+      return {
+        publishedAccuracy: typeof white === 'number' && typeof black === 'number' ? { white, black } : undefined,
+        clocks: clocksFrom(game.pgn ?? '', moveCount),
+      }
     }
   } catch {
     // Too slow or unreachable.
   }
-  return undefined
+  return {}
 }

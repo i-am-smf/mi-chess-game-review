@@ -54,6 +54,7 @@ export function reviewLine(
       before,
       after,
       opponentLoss,
+      rating: model[move.color === 'w' ? 'white' : 'black'].rating,
       inBook,
       opening: inBook ? (book?.nameOf(move.after) ?? null) : null,
     })

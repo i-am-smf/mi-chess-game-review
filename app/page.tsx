@@ -27,7 +27,7 @@ const FEATURES = [
   },
   {
     title: 'Accuracy and rating',
-    body: 'A score for each player, the rating the game looked like, and a grade for each phase.',
+    body: 'A score for each player, the rating the game looked like, and grades for your opening, tactics, strategy, endgame and time.',
   },
   {
     title: 'Evaluation graph',

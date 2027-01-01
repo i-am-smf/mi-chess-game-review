@@ -27,4 +27,6 @@ export type GamePayload = {
   inProgress: boolean
   /** The accuracy Chess.com gave this game, when it has been reviewed there. */
   publishedAccuracy?: { white: number; black: number }
+  /** Seconds left on the mover's clock after each move, when every move has one. */
+  clocks?: number[]
 }

@@ -3,7 +3,7 @@ import { Chess, type Square } from 'chess.js'
 import { COMPUTER_GAME_MESSAGE } from './game-link'
 import type { GameErrorCode, GameKind, GamePayload, ParsedGameLink } from './game-types'
 import { buildPgn, openingNameFromUrl } from './pgn'
-import { findPublishedAccuracy } from './published-accuracy'
+import { findArchivedExtras } from './published-accuracy'
 import { decodeTcn } from './tcn'
 
 const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'
@@ -207,6 +207,6 @@ export async function loadChessComGame(link: ParsedGameLink): Promise<GamePayloa
     openingName: openingNameFromUrl(headers.ECOUrl),
     timeControlLabel: formatTimeControl(game, link.kind),
     inProgress,
-    publishedAccuracy: inProgress ? undefined : await findPublishedAccuracy(link.id, headers),
+    ...(inProgress ? {} : await findArchivedExtras(link.id, headers, moves.length)),
   }
 }

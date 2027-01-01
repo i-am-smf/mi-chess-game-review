@@ -1,12 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { archiveMonths, findPublishedAccuracy } from './published-accuracy'
+import { archiveMonths, findArchivedExtras } from './published-accuracy'
 import { withPublishedAccuracy, type GameAnalysis } from './review'
 
 const headers = { White: 'Ana', Date: '2026.12.18' }
 const archive = { games: [
   { url: 'https://www.chess.com/game/live/7', accuracies: { white: 10, black: 20 } },
-  { url: 'https://www.chess.com/game/live/17', accuracies: { white: 89.85, black: 81.49 } },
+  { url: 'https://www.chess.com/game/live/17', accuracies: { white: 89.85, black: 81.49 }, pgn: '1. e4 {[%clk 0:01:00]} 1... e5 {[%clk 0:00:59.5]} *' },
   { url: 'https://www.chess.com/game/live/18' },
 ] }
 
@@ -23,11 +23,11 @@ describe('published accuracy', () => {
   it('finds the exact game, and nothing when Chess.com has not scored it', async () => {
     const fetchMock = vi.fn(async () => Response.json(archive))
     vi.stubGlobal('fetch', fetchMock)
-    expect(await findPublishedAccuracy('17', headers)).toEqual({ white: 89.85, black: 81.49 })
+    expect(await findArchivedExtras('17', headers, 2)).toEqual({ publishedAccuracy: { white: 89.85, black: 81.49 }, clocks: [60, 59.5] })
     expect(fetchMock).toHaveBeenCalledWith('https://api.chess.com/pub/player/ana/games/2026/12', expect.anything())
-    expect(await findPublishedAccuracy('18', headers)).toBeUndefined()
+    expect(await findArchivedExtras('18', headers, 2)).toEqual({})
     vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('offline') }))
-    expect(await findPublishedAccuracy('17', headers)).toBeUndefined()
+    expect(await findArchivedExtras('17', headers, 2)).toEqual({})
   })
 
   it('replaces our estimate and the rating based on it', () => {

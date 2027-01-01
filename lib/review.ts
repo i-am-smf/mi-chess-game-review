@@ -3,7 +3,9 @@ import { Chess, type Move } from 'chess.js'
 import type { StockfishEngine, EngineScore } from './engine'
 import type { GameModel } from './game-model'
 import type { Opening, OpeningBook } from './openings'
-import { countPieces, findSacrifice, playLine, playUci } from './tactics'
+import { gradeSkills, type SkillGrades } from './skills'
+import { countPieces, findSacrifice, findThreat, losesMaterial, playLine, playUci, winsMaterial } from './tactics'
+import { clamp, curveForRating, gameAccuracy, moverWinPercent, usualAccuracy, type EvalView } from './win-chance'
 
 export type Classification =
   | 'brilliant'
@@ -66,14 +68,6 @@ export const KEY_CLASSIFICATIONS: ReadonlySet<Classification> = new Set([
 
 export type GamePhase = 'opening' | 'middlegame' | 'endgame'
 
-export const PHASE_ORDER: GamePhase[] = ['opening', 'middlegame', 'endgame']
-
-/** An evaluation from White's point of view. */
-export type EvalView = {
-  cp: number | null
-  mate: number | null
-}
-
 export type EvaluatedPosition = {
   fen: string
   sideToMove: 'w' | 'b'
@@ -117,8 +111,8 @@ export type PlayerReport = {
   blunders: number
   /** Rough rating this game looked like; null when there is too little to go on. */
   estimatedRating: number | null
-  /** A grade for each phase the player made moves in. */
-  phases: Record<GamePhase, Classification | null>
+  /** How the player did in each side of the game. */
+  skills: SkillGrades
 }
 
 export type GameAnalysis = {
@@ -139,9 +133,6 @@ export type AnalysisProgress = {
 }
 
 const MATE_MAGNITUDE = 10000
-const WIN_CURVE_K = 0.00368208
-
-const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value))
 
 /** The engine reports from the side-to-move's view; flip it to White's view. */
 function toWhiteView(score: EngineScore, sideToMove: 'w' | 'b'): EvalView {
@@ -162,21 +153,6 @@ function moverCentipawns(ev: EvalView, color: 'w' | 'b'): number {
   return sign * (ev.cp ?? 0)
 }
 
-function winCurve(cp: number, steepness: number): number {
-  return 50 + 50 * (2 / (1 + Math.exp(-steepness * cp)) - 1)
-}
-
-/** White's expected score (0-100) for an evaluation. */
-export function winPercentForWhite(ev: EvalView, steepness = WIN_CURVE_K): number {
-  if (ev.mate !== null) return ev.mate > 0 ? 100 : 0
-  return winCurve(clamp(ev.cp ?? 0, -1000, 1000), steepness)
-}
-
-function moverWinPercent(ev: EvalView, color: 'w' | 'b'): number {
-  const white = winPercentForWhite(ev)
-  return color === 'w' ? white : 100 - white
-}
-
 /** The published expected-points cutoffs: 0.02, 0.05, 0.10 and 0.20 of a point. */
 function gradeByLoss(winLoss: number): Classification {
   if (winLoss < 2) return 'excellent'
@@ -195,6 +171,8 @@ const BOOK_MAX_LOSS = 5
 const CHANCE = 10
 /** How much worse the runner-up has to be for the best answer to such a chance to be great. */
 const GREAT_GAP = 3
+/** Winning chance the opponent loses with anything but the best reply, for a threat to be tricky. */
+const HARD_REPLY_GAP = 10
 
 type GradeInput = {
   move: Move
@@ -206,12 +184,14 @@ type GradeInput = {
   winLoss: number
   /** Winning chance the opponent gave away with the move before this one. */
   opponentLoss: number
+  /** The mover's winning-chance curve, which depends on their rating. */
+  steepness: number
   /** The move reached a position from opening theory, by whatever move order. */
   inBook: boolean
 }
 
 function classifyMove(input: GradeInput): Classification {
-  const { move, previous, before, after, winBefore, winAfter, winLoss, opponentLoss } = input
+  const { move, previous, before, after, winBefore, winAfter, winLoss, opponentLoss, steepness } = input
   if (input.inBook && winLoss < BOOK_MAX_LOSS) return 'book'
   if (before.legalMoves === 1) return 'forced'
 
@@ -220,7 +200,7 @@ function classifyMove(input: GradeInput): Classification {
   if (after.terminal === 'checkmate') return base
 
   const isRecapture = Boolean(move.captured && previous?.captured && previous.to === move.to)
-  const runnerUpWin = before.runnerUp ? moverWinPercent(before.runnerUp.eval, move.color) : null
+  const runnerUpWin = before.runnerUp ? moverWinPercent(before.runnerUp.eval, move.color, steepness) : null
   const winWithoutIt = isBest ? runnerUpWin : winBefore
 
   if (isBest || winLoss < 2) {
@@ -246,16 +226,39 @@ function classifyMove(input: GradeInput): Classification {
   }
 
   if (winLoss >= 10) {
-    const hadChance = opponentLoss >= CHANCE || (before.eval.mate !== null && winBefore === 100)
+    // An opponent's error to punish, a mate to play or a tactic that wins material.
+    const hadChance =
+      opponentLoss >= CHANCE ||
+      (before.eval.mate !== null && winBefore === 100) ||
+      (!(previous?.captured && previous.to === before.bestMoveUci?.slice(2, 4)) && winsMaterial(before.fen, before.bestLine))
     if (hadChance && winBefore >= WINNING && winAfter > LOSING) return 'miss'
+    // Chess.com calls a big drop a blunder only when it costs material or allows mate. Throwing a win all the
+    // way to a loss stays one too, since the engine's line can be too short to show what it costs.
+    const reversed = winBefore >= WINNING && winAfter <= LOSING
+    if (base === 'blunder' && !reversed && !isConcreteLoss(input)) return 'mistake'
     return base
   }
 
-  if (!isRecapture && winAfter > LOSING && winBefore < COMPLETELY_WINNING && findSacrifice(move)) {
-    const best = playUci(before.fen, before.bestMoveUci)
-    if (best && !findSacrifice(best)) return 'tricky'
+  if (!isRecapture && winAfter > LOSING && winBefore < COMPLETELY_WINNING && isHardToAnswer(after, move.color, steepness)) {
+    const threat = findThreat(move)
+    const best = threat && playUci(before.fen, before.bestMoveUci)
+    if (best && findThreat(best) !== threat) return 'tricky'
   }
   return base
+}
+
+function isConcreteLoss({ move, previous, before, after }: GradeInput): boolean {
+  // A line too short to follow can't show that nothing was lost.
+  if (after.terminal === 'draw' || after.bestLine.length < 2) return true
+  const mateAgainst = (ev: EvalView) => ev.mate !== null && ev.mate > 0 !== (move.color === 'w')
+  if (mateAgainst(after.eval) && !mateAgainst(before.eval)) return true
+  return losesMaterial(move, previous, after.bestLine)
+}
+
+/** True when one reply is clearly better than every other, so the opponent has to find it. */
+function isHardToAnswer(after: EvaluatedPosition, mover: 'w' | 'b', steepness: number): boolean {
+  if (!after.runnerUp) return false
+  return moverWinPercent(after.runnerUp.eval, mover, steepness) - moverWinPercent(after.eval, mover, steepness) >= HARD_REPLY_GAP
 }
 
 export const uciOf = (move: Move) => `${move.from}${move.to}${move.promotion ?? ''}`
@@ -264,17 +267,20 @@ type ReviewMoveInput = Pick<GradeInput, 'move' | 'previous' | 'before' | 'after'
   /** 1-based ply index of the move. */
   ply: number
   opening: Opening | null
+  /** The mover's rating, when known: the same slip costs a stronger player more. */
+  rating: number | null
 }
 
 /** Grades one move from the evaluations on either side of it. */
-export function reviewMove({ ply, opening, ...input }: ReviewMoveInput): MoveReview {
+export function reviewMove({ ply, opening, rating, ...input }: ReviewMoveInput): MoveReview {
   const { move, before, after } = input
   const color = move.color
   const uci = uciOf(move)
   const isBest = uci === before.bestMoveUci
 
-  const winBefore = moverWinPercent(before.eval, color)
-  const winAfter = moverWinPercent(after.eval, color)
+  const steepness = curveForRating(rating)
+  const winBefore = moverWinPercent(before.eval, color, steepness)
+  const winAfter = moverWinPercent(after.eval, color, steepness)
   // The engine's own choice gives nothing away; a lower score afterwards is search noise.
   const winLoss = isBest ? 0 : Math.max(0, winBefore - winAfter)
   const cpLoss = isBest
@@ -289,7 +295,7 @@ export function reviewMove({ ply, opening, ...input }: ReviewMoveInput): MoveRev
     uci,
     from: move.from,
     to: move.to,
-    classification: classifyMove({ ...input, winBefore, winAfter, winLoss }),
+    classification: classifyMove({ ...input, steepness, winBefore, winAfter, winLoss }),
     winLoss,
     cpLoss,
     bestMoveSan: isBest ? null : before.bestMoveSan,
@@ -356,36 +362,6 @@ function emptyCounts(): Record<Classification, number> {
   return Object.fromEntries(CLASSIFICATION_ORDER.map((key) => [key, 0])) as Record<Classification, number>
 }
 
-const mean = (values: number[]) => values.reduce((sum, value) => sum + value, 0) / values.length
-
-// Accuracy reads the evaluation on a flatter curve than the grades do: that
-// matched Chess.com's published numbers better.
-const ACCURACY_CURVE_K = 0.0025
-
-/**
- * A player's accuracy, on Chess.com's scale. Chess.com keeps its formula
- * private; this curve was fitted to the accuracies it published for 25 games
- * between players rated 200 to 3400. Checked on games left out of the fit, it
- * lands about 2 points away on average and 6 in the worst case. It is tied to
- * the engine and the Balanced depth, so refit it when either changes.
- */
-export function gameAccuracy(
-  moves: Pick<MoveReview, 'ply' | 'color' | 'uci' | 'bestMoveUci'>[],
-  positions: Pick<EvaluatedPosition, 'eval'>[],
-): number | null {
-  if (moves.length === 0) return null
-  const chance = (ev: EvalView, color: 'w' | 'b') => {
-    const white = winPercentForWhite(ev, ACCURACY_CURVE_K)
-    return color === 'w' ? white : 100 - white
-  }
-  const kept = moves.map(({ ply, color, uci, bestMoveUci }) => {
-    if (uci === bestMoveUci) return 1
-    const loss = chance(positions[ply - 1].eval, color) - chance(positions[ply].eval, color)
-    return Math.exp(-0.05 * Math.max(0, loss))
-  })
-  return Math.round(clamp(213 * mean(kept) - 113, 5, 100) * 10) / 10
-}
-
 // Typical accuracy at each level, for players whose own rating isn't known.
 const RATING_BY_ACCURACY: Array<[accuracy: number, rating: number]> = [
   [30, 100],
@@ -423,7 +399,7 @@ export function estimateRating(accuracy: number | null, moves: number, ownRating
   if (ownRating === null) {
     rating = ratingFromAccuracy(accuracy)
   } else {
-    const usual = 79 + (ownRating - 1900) * 0.004
+    const usual = usualAccuracy(ownRating)
     const difference = accuracy - usual
     // Each point counts for less once a game is far below the usual level.
     rating = ownRating + 41 * Math.max(-7, difference) + 15 * Math.min(0, difference + 7)
@@ -442,18 +418,6 @@ export function phasesOf(fens: string[]): GamePhase[] {
     else if (phase === 'opening' && (pieces <= 10 || index >= OPENING_MAX_PLIES)) phase = 'middlegame'
     return phase
   })
-}
-
-function phaseGrade(moves: MoveReview[]): Classification | null {
-  if (moves.length === 0) return null
-  if (moves.every((move) => move.classification === 'book')) return 'book'
-  const average = mean(moves.map((move) => move.winLoss))
-  if (average < 1) return 'best'
-  if (average < 2) return 'excellent'
-  if (average < 3.5) return 'good'
-  if (average < 6) return 'inaccuracy'
-  if (average < 10) return 'mistake'
-  return 'blunder'
 }
 
 export type AnalyzeOptions = {
@@ -517,6 +481,7 @@ export async function analyzeGame(
       opponentLoss,
       inBook,
       opening: named,
+      rating: model[move.color === 'w' ? 'white' : 'black'].rating,
     })
     opponentLoss = review.winLoss
     return review
@@ -529,14 +494,13 @@ export async function analyzeGame(
     const counts = emptyCounts()
     for (const move of own) counts[countedAs(move.classification)] += 1
     const accuracy = gameAccuracy(own, positions)
-    const gradeOf = (phase: GamePhase) => phaseGrade(own.filter((move) => phases[move.ply - 1] === phase))
     return {
       accuracy,
       counts,
       moves: own.length,
       blunders: counts.blunder,
       estimatedRating: estimateRating(accuracy, own.length, ownRating),
-      phases: { opening: gradeOf('opening'), middlegame: gradeOf('middlegame'), endgame: gradeOf('endgame') },
+      skills: gradeSkills({ moves: own, model, positions, phases, rating: ownRating }),
     }
   }
 

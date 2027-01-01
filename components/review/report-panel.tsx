@@ -4,14 +4,13 @@ import type { GameModel } from '@/lib/game-model'
 import {
   ANALYSIS_PRESETS,
   CLASSIFICATION_ORDER,
-  PHASE_ORDER,
   countedAs,
   type AnalysisPresetKey,
   type Classification,
   type GameAnalysis,
-  type GamePhase,
   type PlayerReport,
 } from '@/lib/review'
+import { SKILL_ORDER, type Skill, type SkillGrade } from '@/lib/skills'
 import { cn } from '@/lib/utils'
 
 import { ClassificationBadge, CLASSIFICATION_STYLES } from './classification'
@@ -25,10 +24,12 @@ type ReportPanelProps = {
   onFind: (color: 'w' | 'b', classification: Classification) => void
 }
 
-const PHASE_LABELS: Record<GamePhase, string> = {
+const SKILL_LABELS: Record<Skill, string> = {
   opening: 'Opening',
-  middlegame: 'Middlegame',
+  tactics: 'Tactics',
+  strategy: 'Strategy',
   endgame: 'Endgame',
+  time: 'Time',
 }
 
 /** Forced moves are counted with the best ones, as in Chess.com's report. */
@@ -57,12 +58,13 @@ function ScoreBox({ side, children }: { side: 'white' | 'black'; children: React
   )
 }
 
-function PhaseGrade({ grade }: { grade: Classification | null }) {
-  if (!grade) return <span className="text-sm text-muted-foreground">–</span>
+function SkillCell({ result }: { result: SkillGrade | null }) {
+  if (!result) return <span className="text-sm text-muted-foreground">–</span>
   return (
-    <span title={CLASSIFICATION_STYLES[grade].label}>
-      <ClassificationBadge classification={grade} className="size-6" />
-      <span className="sr-only">{CLASSIFICATION_STYLES[grade].label}</span>
+    <span className="flex flex-col items-center gap-1 text-center">
+      <ClassificationBadge classification={result.grade} className="size-6" />
+      <span className="sr-only">{CLASSIFICATION_STYLES[result.grade].label}:</span>
+      <span className="text-xs leading-tight text-balance text-muted-foreground">{result.note}</span>
     </span>
   )
 }
@@ -132,12 +134,12 @@ export function ReportPanel({ model, analysis, onPresetChange, onFind }: ReportP
             black={<ScoreBox side="black">{black.estimatedRating ?? '–'}</ScoreBox>}
           />
         ) : null}
-        {PHASE_ORDER.map((phase) => (
+        {SKILL_ORDER.filter((skill) => white.skills[skill] || black.skills[skill]).map((skill) => (
           <Row
-            key={phase}
-            label={PHASE_LABELS[phase]}
-            white={<PhaseGrade grade={white.phases[phase]} />}
-            black={<PhaseGrade grade={black.phases[phase]} />}
+            key={skill}
+            label={SKILL_LABELS[skill]}
+            white={<SkillCell result={white.skills[skill]} />}
+            black={<SkillCell result={black.skills[skill]} />}
           />
         ))}
       </ul>
@@ -147,7 +149,8 @@ export function ReportPanel({ model, analysis, onPresetChange, onFind }: ReportP
         <PresetSwitcher value={analysis.presetKey} onChange={onPresetChange} />
       </div>
       <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
-        Grades use Chess.com’s published cutoffs.{' '}
+        Move grades use Chess.com’s published cutoffs and each player’s rating. The Opening to Time grades are our own
+        measures, because Chess.com hasn’t said how it works out its own.{' '}
         {fromChessCom
           ? 'The accuracy is Chess.com’s own number for this game. The game rating is our estimate, because its formula is private.'
           : 'We found no accuracy published by Chess.com for this game, so this one is our estimate. It usually lands within about 2 points of Chess.com’s. The game rating is a rougher estimate.'}

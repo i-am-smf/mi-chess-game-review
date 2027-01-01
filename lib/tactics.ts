@@ -72,6 +72,72 @@ export function findSacrifice(move: Move): Hanging | null {
   return alternatives.some((other) => netLoss(other).loss < SACRIFICE_LOSS) ? hanging : null
 }
 
+const other = (color: 'w' | 'b') => (color === 'w' ? 'b' : 'w')
+
+/** The same position with the other side to move, or null when that would skip a check. */
+function passTurn(fen: string): Chess | null {
+  if (new Chess(fen).inCheck()) return null
+  const [board, turn, castling, , half, full] = fen.split(' ')
+  try {
+    return new Chess([board, turn === 'w' ? 'b' : 'w', castling, '-', half, full].join(' '))
+  } catch {
+    return null
+  }
+}
+
+/** True when the moved piece attacks two targets it would gladly take, and can't simply be taken itself. */
+function isFork(move: Move): boolean {
+  if (move.piece === 'k') return false
+  const board = new Chess(move.after)
+  if (exchangeGain(board, move.to) > 0) return false
+  const own = PIECE_VALUES[move.promotion ?? move.piece]
+  const targets = board
+    .board()
+    .flat()
+    .filter((piece) => piece && piece.color === other(move.color) && piece.type !== 'p')
+    .filter((piece) => board.attackers(piece!.square, move.color).includes(move.to))
+    .filter(
+      (piece) =>
+        piece!.type === 'k' ||
+        PIECE_VALUES[piece!.type] > own ||
+        board.attackers(piece!.square, other(move.color)).length === 0,
+    )
+  return targets.length >= 2
+}
+
+export type Threat = 'sacrifice' | 'mate' | 'fork'
+
+/** What a move sets in front of the opponent, if anything. Pieces stepping back don't count. */
+export function findThreat(move: Move): Threat | null {
+  const forward = (Number(move.to[1]) - Number(move.from[1])) * (move.color === 'w' ? 1 : -1)
+  if (move.piece !== 'p' && !move.captured && forward < 0) return null
+  if (findSacrifice(move)) return 'sacrifice'
+  if (isFork(move)) return 'fork'
+  const next = passTurn(move.after)
+  return next?.moves().some((san) => san.endsWith('#')) ? 'mate' : null
+}
+
+/** How many plies of the engine's line count as the direct result of a move. */
+const CONCRETE_PLIES = 8
+
+/** Pawns' worth of pieces a side comes out ahead by at the end of a line. */
+function lineBalance(fen: string, line: string[], color: 'w' | 'b'): number {
+  return playLine(fen, line).reduce((sum, move) => sum + (move.color === color ? moveGain(move) : -moveGain(move)), 0)
+}
+
+/** True when a move and the line after it leave the mover at least a pawn down, counting what was just taken. */
+export function losesMaterial(move: Move, previous: Move | null, line: string[]): boolean {
+  // An even number of plies, so a capture at the end isn't left without its answer.
+  const counted = line.slice(0, Math.min(CONCRETE_PLIES, line.length - (line.length % 2)))
+  return moveGain(move) - (previous ? moveGain(previous) : 0) + lineBalance(move.after, counted, move.color) <= -1
+}
+
+/** True when a line wins the side to move at least a minor piece's worth. */
+export function winsMaterial(fen: string, line: string[]): boolean {
+  const counted = line.slice(0, Math.min(CONCRETE_PLIES, line.length - (line.length % 2)))
+  return lineBalance(fen, counted, fen.split(' ')[1] === 'b' ? 'b' : 'w') >= 2
+}
+
 /** Plays a UCI move, returning null when it isn't legal in the position. */
 export function playUci(fen: string, uci: string | null | undefined): Move | null {
   if (!uci) return null

@@ -78,6 +78,14 @@ function readHeaders(text: string): { headers: Record<string, string>; body: str
   return { headers, body }
 }
 
+/** Reads the [%clk] notes; side lines or missing clocks make them unusable. */
+export function clocksFrom(text: string, moveCount: number): number[] | undefined {
+  const clocks = [...text.matchAll(/\[%clk\s+(\d+):(\d+):(\d+(?:\.\d+)?)\]/g)].map(
+    ([, hours, minutes, seconds]) => Number(hours) * 3600 + Number(minutes) * 60 + Number(seconds),
+  )
+  return clocks.length > 0 && clocks.length === moveCount ? clocks : undefined
+}
+
 /** Drops comments and side lines, which can be nested. */
 function mainLineOf(body: string): string {
   let depth = 0
@@ -201,6 +209,7 @@ export function parseMovesText(text: string): ParsedMoves {
       openingName: openingNameFromUrl(headers.ECOUrl) ?? (headers.Opening && headers.Opening !== '?' ? headers.Opening : null),
       timeControlLabel: timeControlFromHeader(headers.TimeControl),
       inProgress: false,
+      clocks: clocksFrom(body, moves.length),
     },
   }
 }
