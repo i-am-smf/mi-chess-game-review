@@ -164,6 +164,10 @@ describe('special grades', () => {
     const reply = (pv: string[]) => ({ cp: 400, bestMove: pv[0], lines: [{ cp: 400, mate: null, pv }] })
     expect(await gradeLast('e4 e5 a3', before, reply(['d7d5', 'e4d5']))).toBe('mistake')
     expect(await gradeLast('e4 e5 Qg4', before, reply(['d7d5', 'b1c3', 'c8g4', 'f1c4']))).toBe('blunder')
+    // The bishop is gone for two pawns here, and the line never shows more than that.
+    const unsound = 'e4 e5 Nf3 Nc6 Bc4 h6 d4 exd4 O-O Bc5 Bxf7+'
+    expect(await gradeLast(unsound, { cp: 100, bestMove: 'c2c3' }, reply(['e8f7', 'f3d4', 'c5d4', 'd1d4', 'c6d4', 'b1c3']))).toBe('blunder')
+    expect(await gradeLast(unsound, { cp: 100, bestMove: 'c2c3' }, reply(['e8f7', 'f3d4']))).toBe('blunder')
   })
 
   it('calls a threat with only one good answer tricky', async () => {

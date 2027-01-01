@@ -6,7 +6,7 @@ import type { AnalysisPresetKey, GameAnalysis } from './review'
 // through the async functions at the bottom, so the storage behind them can be replaced.
 
 /** Raise this when GameAnalysis changes shape; older reviews are then analyzed again when opened. */
-const ANALYSIS_FORMAT = 3
+const ANALYSIS_FORMAT = 4
 
 /** What the list of games shows. Stored apart from the reviews so listing stays fast. */
 export type ReviewSummary = {

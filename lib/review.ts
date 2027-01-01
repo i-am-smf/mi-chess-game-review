@@ -252,7 +252,8 @@ function isConcreteLoss({ move, previous, before, after }: GradeInput): boolean 
   if (after.terminal === 'draw' || after.bestLine.length < 2) return true
   const mateAgainst = (ev: EvalView) => ev.mate !== null && ev.mate > 0 !== (move.color === 'w')
   if (mateAgainst(after.eval) && !mateAgainst(before.eval)) return true
-  return losesMaterial(move, previous, after.bestLine)
+  // A piece given up for a few pawns is still lost, even if the line wins some of it back.
+  return findSacrifice(move) !== null || losesMaterial(move, previous, after.bestLine)
 }
 
 /** True when one reply is clearly better than every other, so the opponent has to find it. */
